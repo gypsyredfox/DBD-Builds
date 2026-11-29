@@ -16,7 +16,8 @@ O programa fica ligado às versões publicadas aqui: confere ao abrir e a cada 3
 - Santuário dos Segredos da semana
 - Build exportada como imagem (3 formatos), perfis salvos e restaurados em arquivo, backup automático diário
 - Mini janela sempre por cima, com tecla global
-- Interface em português (pt-BR) e inglês, modo para daltonismo, zoom, tour guiado e ajuda "?" em cada parte
+- Idioma: tudo em português (com os nomes oficiais do jogo em pt-BR), tudo em inglês, ou misto, com o idioma dos nomes e o das descrições escolhidos à parte; a busca acha pelos dois nomes
+- Modo para daltonismo, zoom, tour guiado e ajuda "?" em cada parte
 
 ## Tecnologias
 
@@ -33,10 +34,11 @@ O código-fonte deste repositório tem só o código (o EXE das versões já vem
 | 1. Coletar a wiki | `python -I tools/scrape.py .` e depois copiar `data/dbd.json` para `data/dbd.wiki-backup.json` | `data/dbd.json` |
 | 2. Texto oficial do jogo | baixar os JSON da API dbd.tricky.lol em `data/official/` e rodar `python tools/official.py .` | `data/dbd.json` |
 | 3. Modificadores numéricos | `python tools/mods.py .` | `data/dbd.json` |
-| 4. Dados do programa | `python tools/gen_data.py .` | `ui/js/data.js`, `ui/js/known.js` |
-| 5. Ícones | `python tools/icons.py .` | `ui/img/<tipo>/*.webp` |
-| 6. Retratos | `python tools/roster.py .` | `ui/img/roster/`, `ui/js/roster.js` |
-| 7. Arte do tema | `python tools/uitex.py .` / `python tools/poster.py .` | `ui/img/ui/`, `ui/img/bg/`, banners |
+| 4. Nomes oficiais em pt-BR | `python tools/names_pt.py .` (baixa a API com `?locale=pt-BR` em `data/official_pt/`) | `data/names_pt.json` |
+| 5. Dados do programa | `python tools/gen_data.py .` | `ui/js/data.js`, `ui/js/known.js` |
+| 6. Ícones | `python tools/icons.py .` | `ui/img/<tipo>/*.webp` |
+| 7. Retratos | `python tools/roster.py .` | `ui/img/roster/`, `ui/js/roster.js` |
+| 8. Arte do tema | `python tools/uitex.py .` / `python tools/poster.py .` | `ui/img/ui/`, `ui/img/bg/`, banners |
 
 Fontes: [Dead by Daylight Wiki (wiki.gg)](https://deadbydaylight.wiki.gg) e a API [dbd.tricky.lol](https://dbd.tricky.lol). O começo de cada script explica as entradas exatas. Descrições em pt-BR (opcional): `tools/tr.py` (split / apply / status).
 

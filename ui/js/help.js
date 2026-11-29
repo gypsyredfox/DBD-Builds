@@ -11,7 +11,7 @@ export const HELP = {
       + P("<b>Por onde começar</b>") + L([
         "Clique em <b>Survivor</b> ou <b>Killer</b> para abrir a lista de perfis daquele lado. O número embaixo mostra quantos perfis você já salvou.",
         "Os ícones da coluna da esquerda levam de volta ao início, aos dois lados, ao <b>Santuário dos Segredos</b>, à lista de <b>atalhos</b> e a <b>Atualizar dados do jogo</b>.",
-        "As bandeiras no canto de cima trocam o idioma do programa inteiro: <b>Brasil</b> = português, <b>EUA</b> = inglês. No inglês, as descrições das peças passam a ser o texto oficial do jogo em inglês.",
+        "As bandeiras no canto de cima trocam o idioma: <b>Brasil</b> = tudo em português (nomes oficiais do jogo em pt-BR e descrições), <b>EUA</b> = tudo em inglês (nomes e texto oficial do jogo). A <b>bandeira dividida</b> (Brasil e EUA cortadas na diagonal) abre um menu para escolher à parte o idioma dos <b>nomes</b> e das <b>descrições</b>.",
         "Ao lado das bandeiras fica o <b>tamanho da interface</b>: <b>−</b> e <b>+</b> mudam de 80 % a 130 %, e clicar no número volta a 100 %. Atalhos: <b>Ctrl −</b>, <b>Ctrl +</b>, <b>Ctrl 0</b>. A escolha fica salva. Se a janela não couber na tela com o zoom pedido, ele é limitado ao máximo que cabe.",
         "Quando sair coisa nova no jogo, o ícone de <b>Atualizar dados do jogo</b> ganha um <b>!</b> vermelho (o programa confere uma vez por dia, sem baixar nem mudar nada).",
       ])
@@ -20,7 +20,7 @@ export const HELP = {
       + P("<b>Where to start</b>") + L([
         "Click <b>Survivor</b> or <b>Killer</b> to open the profile list for that side. The number below shows how many profiles you saved.",
         "The icons in the left column take you home, to both sides, to the <b>Shrine of Secrets</b>, to the <b>shortcuts</b> list and to <b>Update game data</b>.",
-        "The flags at the top switch the whole program's language: <b>Brazil</b> = Portuguese, <b>USA</b> = English. In English, piece descriptions use the game's official English text.",
+        "The flags at the top switch the language: <b>Brazil</b> = all Portuguese (the game's official pt-BR names and descriptions), <b>USA</b> = all English (names and the game's official text). The <b>split flag</b> (Brazil and USA cut diagonally) opens a menu to pick the language of <b>names</b> and <b>descriptions</b> separately.",
         "Next to the flags is the <b>interface size</b>: <b>−</b> and <b>+</b> go from 80% to 130%, and clicking the number goes back to 100%. Shortcuts: <b>Ctrl −</b>, <b>Ctrl +</b>, <b>Ctrl 0</b>. The choice is saved. If the window wouldn't fit the screen at the requested zoom, it's capped at the largest that fits.",
         "When something new comes out in the game, the <b>Update game data</b> icon gets a red <b>!</b> (the program checks once a day, without downloading or changing anything).",
       ])
@@ -605,6 +605,31 @@ export const HELP = {
         "<b>Replace</b>: deletes all current profiles and keeps only the file's (also replaces the \"owned\" marks). Use it to bring everything from another PC.",
         "If the open profile has unsaved changes, the program asks first.",
         "The daily automatic backups are in Documents › DBD Builds › <b>Automático</b> (one per day, the 10 newest).",
+      ]),
+    ],
+  },
+  lang: {
+    t: ["Idioma misto", "Mixed language"],
+    b: [
+      P("A bandeira dividida deixa escolher <b>separado</b> o idioma dos nomes e o das descrições.")
+      + L([
+        "<b>Nomes</b>: nome das perks, itens, add-ons, oferendas, killers e poderes. Em português são os nomes oficiais do jogo em pt-BR (ex.: Adrenaline = <b>Adrenalina</b>, The Trapper = <b>O Caçador</b>).",
+        "<b>Descrições</b>: o texto de cada peça. Em inglês é o texto oficial do jogo; em português é a tradução do programa.",
+        "Exemplo: nomes em <b>inglês</b> e descrições em <b>português</b> mostra \"Adrenaline\" com o texto todo em português. O contrário também vale.",
+        "A <b>interface</b> (botões, menus, ajuda) segue o idioma das descrições.",
+        "A <b>busca</b> sempre encontra pelo nome em português e pelo nome em inglês, em qualquer modo.",
+        "Bandeira do <b>Brasil</b> = tudo em português; bandeira dos <b>EUA</b> = tudo em inglês. A escolha fica salva.",
+        "Peças que o jogo ainda não traduziu aparecem com o nome em inglês.",
+      ]),
+      P("The split flag lets you pick the language of names and descriptions <b>separately</b>.")
+      + L([
+        "<b>Names</b>: names of perks, items, add-ons, offerings, killers and powers. In Portuguese they are the game's official pt-BR names (e.g. Adrenaline = <b>Adrenalina</b>, The Trapper = <b>O Caçador</b>).",
+        "<b>Descriptions</b>: each piece's text. In English it is the game's official text; in Portuguese it is the program's translation.",
+        "Example: <b>English</b> names and <b>Portuguese</b> descriptions shows \"Adrenaline\" with the whole text in Portuguese. The opposite works too.",
+        "The <b>interface</b> (buttons, menus, help) follows the description language.",
+        "<b>Search</b> always finds the Portuguese and the English name, in any mode.",
+        "<b>Brazil</b> flag = all Portuguese; <b>USA</b> flag = all English. The choice is saved.",
+        "Pieces the game has not translated yet keep their English name.",
       ]),
     ],
   },

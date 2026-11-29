@@ -699,3 +699,15 @@ label.set-row:hover { background: rgba(255, 255, 255, .04); }
 .upd-notes h5 { margin: 10px 0 6px; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: .05em; }
 .upd-notes h5:first-child { margin-top: 0; }
 .upd-notes b { color: var(--ink); }
+
+/* ───────────── idioma misto (bandeira dividida + menu) ───────────── */
+.tb-lang .flag-mix-wrap { position: relative; display: flex; align-items: center; gap: 1px; }
+.tb-lang .flag-caret { width: 14px; height: 20px; display: grid; place-items: center; color: var(--ink-3); font-size: 11px; line-height: 1; transition: color var(--t-fast), transform 160ms var(--ease-out); }
+.tb-lang .flag-caret:hover, .tb-lang .flag-mix.on + .flag-caret { color: var(--ink); }
+.tb-lang .flag-caret.open { transform: rotate(180deg); }
+.lang-menu { position: absolute; top: calc(100% + 10px); right: 0; z-index: 8000; width: 280px; padding: 14px 14px 12px; background: var(--slab-3); box-shadow: var(--lift-2); text-align: left; }
+.lang-menu::before { content: ""; position: absolute; top: -6px; right: 20px; width: 12px; height: 12px; background: var(--slab-3); transform: rotate(45deg); }
+.lang-menu h6 { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); }
+.lang-menu label { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--ink-2); font-size: 13px; }
+.lang-menu select { width: 100%; }
+.lang-menu p { margin: 6px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }

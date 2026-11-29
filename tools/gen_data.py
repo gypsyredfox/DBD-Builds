@@ -47,6 +47,15 @@ for kind, keys in KEEP.items():
         rows.append(r)
     out[kind] = rows
 out["killers"] = [{k: x.get(k) for k in ("name", "realName", "power", "powerDesc", "img")} for x in d["killers"]]
+# nomes oficiais em pt-BR (tools/names_pt.py); sem o arquivo, o programa usa os nomes em inglês
+npf = ROOT / "data" / "names_pt.json"
+NPT = json.loads(npf.read_text(encoding="utf-8")) if npf.exists() else {}
+for kind in KEEP:
+    for r in out[kind]:
+        if NPT.get(kind, {}).get(r["name"]):
+            r["name_pt"] = NPT[kind][r["name"]]
+for x in out["killers"]:
+    x.update(NPT.get("killers", {}).get(x["name"], {}))
 for x in out["killers"]:
     x["powerDesc"], en = localize(x["powerDesc"])
     if en:

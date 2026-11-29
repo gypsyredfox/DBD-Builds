@@ -13,6 +13,9 @@ import sys
 import unicodedata
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dbdnames import ALIAS, norm  # noqa: E402
+
 ROOT = Path(sys.argv[1])
 OFF = ROOT / "data" / "official"
 src = json.loads((ROOT / "data" / "dbd.wiki-backup.json").read_text(encoding="utf-8"))
@@ -27,29 +30,8 @@ MISSING = {
     ("Sloppy Butcher", "hemmorhageboost%"): [25],
     ("Windows of Opportunity", "vaultspeed"): [10],
 }
-# nomes que a wiki escreve diferente do jogo (wiki -> jogo)
-ALIAS = {"Adi Valente Issue 1": "Adi Valente #1", "Blond Hair": "Blonde Hair", "Grisly Chains": "Grisly Chain",
-         "Honey Locust Thorn": "Honey Locust Thorns", "NE-a Parasite": "NE-α Parasite", "Redhead's Pinkie Finger": "Redhead's Pinky Finger",
-         "Rules Set No.2": "Rule Set No.2", "Rusted Chains": "Rusted Chain", "Vermilion Webcap": "Vermillion Webcap",
-         "Arcane Dousing Rod": "Arcane Dowsing Rod"}
 # Boil Over: o jogo não traz a altura da queda; a wiki só diz "drops from height"
 PATCH = {"Boil Over": [(" from at least {Tunable.S13P03.RequiredFallHeight}m", " from a height")]}
-# grafia britânica (wiki) -> americana (jogo), para casar os nomes
-SPELL = [("chilli", "chili"), ("favour", "favor"), ("jewellery", "jewelry"), ("mould", "mold"), ("haemat", "hemat"),
-         ("fibres", "fibers"), ("sceptre", "scepter"), ("ised", "ized"), ("colour", "color"), ("moulted", "molted"),
-         ("judgement", "judgment"), ("theatre", "theater"), ("traveller", "traveler"), ("carburettor", "carburetor"),
-         ("sulphur", "sulfur"), ("winning", "winning"), ("grey", "gray")]
-
-
-def norm(s):
-    s = re.sub(r"\s*\([^)]*\)", "", s or "").lower()
-    for a, b in SPELL:
-        s = s.replace(a, b)
-    s = unicodedata.normalize("NFD", s)
-    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
-    return re.sub(r"[^a-z0-9]", "", s.lower())
-
-
 def num(v):
     if isinstance(v, float) and v.is_integer():
         v = int(v)

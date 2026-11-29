@@ -42,20 +42,23 @@ export function realEffect(stat, total, role, killer) {
 const EXHAUST = /\bgains?\s+Exha/i;
 const NEEDS_ITEM = ["Streetwise", "Built to Last"];
 /** Lista de avisos (texto simples) para a build. */
-export function warningsOf(d, byName, killerOf) {
+export function warningsOf(d, byName, show = {}) {
   const out = [];
+  const dn = show.dn || ((p) => p.name); // nome exibido (idioma dos nomes)
+  const deK = show.deK || ((k) => "de The " + k);
   const perks = d.perks.map((n) => n && byName.perks.get(n)).filter(Boolean);
   const names = perks.map((p) => p.name);
+  const shown = (n) => { const p = byName.perks.get(n); return p ? dn(p) : n; };
   if (d.role === "S") {
     const ex = perks.filter((p) => p.name !== "Adrenaline" && EXHAUST.test(textOf(p)));
-    if (ex.length > 1) out.push(`${ex.map((p) => p.name).join(" e ")} deixam você Exhausted: enquanto uma estiver em recarga, a outra também fica bloqueada. Só uma funciona por vez.`);
-    for (const n of NEEDS_ITEM) if (names.includes(n) && !d.item) out.push(`${n} só funciona com um item em mãos, e esta build está sem item.`);
+    if (ex.length > 1) out.push(`${ex.map(dn).join(" e ")} deixam você Exhausted: enquanto uma estiver em recarga, a outra também fica bloqueada. Só uma funciona por vez.`);
+    for (const n of NEEDS_ITEM) if (names.includes(n) && !d.item) out.push(`${shown(n)} só funciona com um item em mãos, e esta build está sem item.`);
     const boons = names.filter((n) => n.startsWith("Boon"));
     if (boons.length > 1) out.push(`${boons.length} Boons: cada um precisa de um totem diferente abençoado (14 s cada).`);
   } else {
     const hex = names.filter((n) => n.startsWith("Hex"));
     if (hex.length > 2) out.push(`${hex.length} perks Hex: cada totem purificado leva uma delas embora. A build depende de os totens sobreviverem.`);
-    if (d.killer && !d.addons.some(Boolean)) out.push(`Os espaços de add-on de The ${d.killer} estão vazios.`);
+    if (d.killer && !d.addons.some(Boolean)) out.push(`Os espaços de add-on ${deK(d.killer)} estão vazios.`);
   }
   if (!perks.length) out.push("Nenhuma perk equipada ainda.");
   else if (perks.length < 4) out.push(`${4 - perks.length} espaço(s) de perk vazio(s).`);

@@ -28,31 +28,72 @@ for (const [kind, ic] of [["perks", "perks"], ["items", "items"], ["addons", "ad
 for (const kind of ["perks", "items", "addons", "offerings"]) for (const e of DBD[kind]) e.desc_pt = e.desc;
 for (const k of DBD.killers) k.powerDesc_pt = k.powerDesc;
 window.__i18nMissing = missing; window.__i18nAll = untranslated;
+/* ───────────── idioma ─────────────
+   Bandeira do Brasil = tudo em português; bandeira dos EUA = tudo em inglês;
+   bandeira dividida = misto: nomes e descrições escolhidos à parte no menu
+   (a interface segue o idioma das descrições). */
+const LANG = { mode: "pt", names: "pt", desc: "pt" };
+function applyLangPrefs() {
+  const p = store.prefs;
+  const mode = ["pt", "en", "mix"].includes(p.langMode) ? p.langMode : p.lang === "en" ? "en" : "pt";
+  LANG.mode = mode;
+  LANG.names = mode === "mix" ? (p.mixNames === "pt" ? "pt" : "en") : mode;
+  LANG.desc = mode === "mix" ? (p.mixDesc === "en" ? "en" : "pt") : mode;
+  I18N.lang = LANG.desc;
+  p.lang = LANG.desc;
+}
 function swapTexts() {
-  const en = I18N.lang === "en";
+  const en = LANG.desc === "en";
   for (const kind of ["perks", "items", "addons", "offerings"]) for (const e of DBD[kind]) e.desc = en ? e.desc_en || e.desc_pt : e.desc_pt;
   for (const k of DBD.killers) k.powerDesc = en ? k.powerDesc_en || k.powerDesc_pt : k.powerDesc_pt;
 }
 const FLAG_BR = `<svg viewBox="0 0 28 20"><rect width="28" height="20" fill="#009b3a"/><path d="M14 2.2 25.6 10 14 17.8 2.4 10z" fill="#fedf00"/><circle cx="14" cy="10" r="4.6" fill="#002776"/><path d="M9.6 9.1c3-.9 6.2-.6 8.8.8" stroke="#fff" stroke-width=".8" fill="none"/></svg>`;
 const FLAG_US = `<svg viewBox="0 0 28 20"><rect width="28" height="20" fill="#fff"/>${[0, 2, 4, 6, 8, 10, 12].map((i) => `<rect y="${i * 20 / 13}" width="28" height="${20 / 13}" fill="#b22234"/>`).join("")}<rect width="12" height="${20 * 7 / 13}" fill="#3c3b6e"/>${[1, 3, 5, 7, 9].map((y) => [1.5, 4, 6.5, 9, 11].map((x) => `<circle cx="${x}" cy="${y * 1.02}" r=".45" fill="#fff"/>`).join("")).join("")}</svg>`;
+// as duas bandeiras cortadas na diagonal, uma completando a outra
+const flagInner = (s) => s.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
+const FLAG_MIX = `<svg viewBox="0 0 28 20"><defs><clipPath id="flagmix-br"><path d="M0 0H28L0 20z"/></clipPath><clipPath id="flagmix-us"><path d="M28 0V20H0z"/></clipPath></defs><g clip-path="url(#flagmix-br)">${flagInner(FLAG_BR)}</g><g clip-path="url(#flagmix-us)">${flagInner(FLAG_US)}</g><path d="M28 0 0 20" stroke="#141311" stroke-width="1.2"/></svg>`;
+let langMenuOpen = false;
+function langMenuHtml() {
+  const opt = (v, cur) => `<option value="pt" ${cur === "pt" ? "selected" : ""}>Português</option><option value="en" ${cur === "en" ? "selected" : ""}>English</option>`;
+  const p = store.prefs;
+  return `<div class="lang-menu" role="dialog" aria-label="${tr("Idioma misto")}">
+    <h6>${tr("Idioma misto")}${helpBtn("lang")}</h6>
+    <label><span>${tr("Nomes")}</span><select id="lm-names" class="field">${opt("names", p.mixNames === "pt" ? "pt" : "en")}</select></label>
+    <label><span>${tr("Descrições")}</span><select id="lm-desc" class="field">${opt("desc", p.mixDesc === "en" ? "en" : "pt")}</select></label>
+    <p>${tr("A interface segue o idioma das descrições. A busca encontra pelo nome em português e em inglês.")}</p>
+  </div>`;
+}
 function renderLang() {
   let box = document.querySelector(".tb-lang");
   if (!box) { box = document.createElement("div"); box.className = "tb-lang no-tr"; document.querySelector(".tb-win").before(box); }
   const zp = Math.round((store.prefs && store.prefs.zoom || 1) * 100);
-  box.innerHTML = `<span class="tb-zoom"><button data-zoom="-1" title="${tr("Diminuir a interface (Ctrl -)")}" aria-label="${tr("Diminuir a interface")}">−</button><button data-zoom="0" class="zv" title="${tr("Tamanho da interface: voltar a 100 % (Ctrl 0)")}">${zp}%</button><button data-zoom="1" title="${tr("Aumentar a interface (Ctrl +)")}" aria-label="${tr("Aumentar a interface")}">+</button></span><button class="flag ${I18N.lang === "pt" ? "on" : ""}" data-lang="pt" title="Português (Brasil)" aria-label="Português (Brasil)">${FLAG_BR}</button><button class="flag ${I18N.lang === "en" ? "on" : ""}" data-lang="en" title="English" aria-label="English">${FLAG_US}</button>`;
+  const m = LANG.mode;
+  box.innerHTML = `<span class="tb-zoom"><button data-zoom="-1" title="${tr("Diminuir a interface (Ctrl -)")}" aria-label="${tr("Diminuir a interface")}">−</button><button data-zoom="0" class="zv" title="${tr("Tamanho da interface: voltar a 100 % (Ctrl 0)")}">${zp}%</button><button data-zoom="1" title="${tr("Aumentar a interface (Ctrl +)")}" aria-label="${tr("Aumentar a interface")}">+</button></span>`
+    + `<button class="flag ${m === "pt" ? "on" : ""}" data-lang="pt" title="${tr("Tudo em português (nomes e descrições)")}" aria-label="Português (Brasil)">${FLAG_BR}</button>`
+    + `<button class="flag ${m === "en" ? "on" : ""}" data-lang="en" title="${tr("Tudo em inglês (nomes e descrições)")}" aria-label="English">${FLAG_US}</button>`
+    + `<span class="flag-mix-wrap"><button class="flag flag-mix ${m === "mix" ? "on" : ""}" data-lang="mix" aria-haspopup="true" aria-expanded="${langMenuOpen}" title="${tr("Misto: escolher o idioma dos nomes e das descrições")}" aria-label="${tr("Idioma misto")}">${FLAG_MIX}</button><button class="flag-caret ${langMenuOpen ? "open" : ""}" data-lang="mix" tabindex="-1" aria-hidden="true">▾</button>${langMenuOpen ? langMenuHtml() : ""}</span>`;
 }
-async function setLang(l) {
-  if (l === I18N.lang) return;
-  I18N.lang = l;
-  store.prefs.lang = l;
+async function setLangMode(mode, names, desc) {
+  const p = store.prefs;
+  p.langMode = mode;
+  if (names) p.mixNames = names;
+  if (desc) p.mixDesc = desc;
+  applyLangPrefs();
   saveStore();
-  document.documentElement.lang = l === "en" ? "en" : "pt-BR";
+  document.documentElement.lang = I18N.lang === "en" ? "en" : "pt-BR";
   swapTexts();
   // a página foi montada em pt-BR: remonta para todo texto sair novo e então traduz
   document.querySelectorAll("#layer > *").forEach((x) => x.remove());
   renderLang();
   render();
   translateDom(document.body);
+  if (typeof miniOn !== "undefined" && miniOn) pushMini(true);
+}
+function langClick(l) {
+  if (l !== "mix") { langMenuOpen = false; return LANG.mode === l ? renderLang() : setLangMode(l); }
+  if (LANG.mode !== "mix") { langMenuOpen = true; return setLangMode("mix"); }
+  langMenuOpen = !langMenuOpen;
+  renderLang();
 }
 
 // nomes sem acento, como aparecem no jogo (Deja Vu, Coup de Grace, Onryo, Zori)
@@ -74,6 +115,17 @@ for (const kind of ["items", "addons", "perks", "offerings"]) {
   for (const e of DBD[kind]) if (e.name_wiki && !byName[kind].has(deaccent(e.name_wiki))) byName[kind].set(deaccent(e.name_wiki), e);
 }
 const killers = new Map(DBD.killers.map((k) => [k.name, k]));
+/* ───────────── nomes no idioma escolhido ─────────────
+   O nome em inglês (e.name) continua sendo a chave dos perfis e da busca interna;
+   estes ajudantes só decidem o que aparece na tela (nomes oficiais em pt-BR quando escolhidos). */
+const dn = (e) => (e ? (LANG.names === "pt" && e.name_pt) || e.name : "");
+const kdn = (k) => (k ? (LANG.names === "pt" && k.name_pt) || "The " + k.name : "");
+const kpw = (k) => (k ? (LANG.names === "pt" && k.power_pt) || k.power : "");
+const DN = (kind, n) => { const e = n && byName[kind] && byName[kind].get(n); return e ? dn(e) : n || ""; };
+const KDN = (n) => { const k = n && killers.get(n); return k ? kdn(k) : n ? "The " + n : ""; };
+/** "de The Trapper" / "do Caçador" / "da Enfermeira" */
+const deK = (n) => { const s = KDN(n); const m = s.match(/^(O|A|Os|As) (.+)$/); return m ? { O: "do", A: "da", Os: "dos", As: "das" }[m[1]] + " " + m[2] : "de " + s; };
+const ownerDn = (o) => (o && killers.get(o) ? kdn(killers.get(o)) : o || "");
 
 const CAT_PT = {
   Toolboxes: "Caixas de ferramentas", "Med-Kits": "Kits médicos", Flashlights: "Lanternas",
@@ -303,7 +355,7 @@ function profThumb(p) {
 function profPerks(p) {
   return `<span class="pperks">${p.perks.map((n, i) => {
     const e = n && byName.perks.get(n);
-    return e ? `<span class="pp" title="${esc(e.name)} · Tier ${"I".repeat(p.tiers[i] || 3)}">${tile("perks", e, p.tiers[i])}</span>` : `<span class="pp empty" title="Espaço de perk vazio"><i></i></span>`;
+    return e ? `<span class="pp" title="${esc(dn(e))} · Tier ${"I".repeat(p.tiers[i] || 3)}">${tile("perks", e, p.tiers[i])}</span>` : `<span class="pp empty" title="Espaço de perk vazio"><i></i></span>`;
   }).join("")}</span>`;
 }
 // coluna: os dois bônus mais fortes da build
@@ -312,7 +364,7 @@ function profSub(p) {
   return top.length ? `<span class="ptops">${top.map((t) => `<span class="ptop"><b class="${t.total > 0 ? "pos" : "neg"}">${fmtPct(t.total)}</b> ${esc(statName(t.stat))}</span>`).join("")}</span>` : `<span class="ptops"><span class="ptop">sem bônus em %</span></span>`;
 }
 function profTip(p) {
-  const main = p.role === "K" ? (p.killer ? "The " + p.killer : "sem killer") : (p.item || "sem item");
+  const main = p.role === "K" ? (p.killer ? KDN(p.killer) : "sem killer") : (p.item ? DN("items", p.item) : "sem item");
   const t = totalsOf(p).slice(0, 4).map((x) => `${fmtPct(x.total)} ${statName(x.stat)}`).join("\n");
   return [p.name || "Sem nome", main, p.perks.filter(Boolean).join(", ") || "sem perks"].join("\n") + (t ? "\n\n" + t : "") + (p.notes ? "\n\nNotas: " + p.notes : "");
 }
@@ -424,11 +476,11 @@ function renderBuilder() {
   const killer = d.killer && killers.get(d.killer);
   const addonsOn = K ? !!killer : !!item;
   const mainSlot = K
-    ? slotHtml("killer", "killer-slot", killer ? killerTile(killer) : "", killer ? `The ${killer.name}` : "Escolher killer", "", "", killer ? killerStats(killer, true) : "")
-    : slotHtml("item", "sq", item ? tile("items", item) : "", item ? item.name : "Item");
+    ? slotHtml("killer", "killer-slot", killer ? killerTile(killer) : "", killer ? kdn(killer) : "Escolher killer", "", "", killer ? killerStats(killer, true) : "")
+    : slotHtml("item", "sq", item ? tile("items", item) : "", item ? dn(item) : "Item");
   const addonSlots = [0, 1].map((i) => {
     const a = d.addons[i] && byName.addons.get(d.addons[i]);
-    return slotHtml("addon" + i, "sq small", a ? tile("addons", a) : "", a ? a.name : "", addonsOn ? "" : "disabled");
+    return slotHtml("addon" + i, "sq small", a ? tile("addons", a) : "", a ? dn(a) : "", addonsOn ? "" : "disabled");
   }).join("");
   const off = d.offering && byName.offerings.get(d.offering);
   const perks = d.perks.map((n, i) => {
@@ -460,7 +512,7 @@ function renderBuilder() {
         <div class="lo-sep"></div>
         <div style="display:flex;gap:34px">
           <div class="lo-sec"><h5>Add-ons${helpBtn("addons")}</h5><div class="lo-row" style="gap:14px">${addonSlots}</div></div>
-          <div class="lo-sec"><h5>Oferenda${helpBtn("offering")}</h5><div class="lo-row">${slotHtml("offering", "hex", off ? tile("offerings", off) : "", off ? off.name : "")}</div></div>
+          <div class="lo-sec"><h5>Oferenda${helpBtn("offering")}</h5><div class="lo-row">${slotHtml("offering", "hex", off ? tile("offerings", off) : "", off ? dn(off) : "")}</div></div>
         </div>
         <div class="lo-perks"><h5>Perks${helpBtn("perks")} <small class="hint">arraste para reordenar</small></h5><div class="lo-row">${perks}</div></div>
       </div>
@@ -481,7 +533,7 @@ function optionsFor(slot) {
   if (slot && slot.startsWith("addon")) {
     if (d.role === "K") {
       if (!d.killer) return { kind: "addons", list: [], title: "Add-ons", hint: "Escolha um killer primeiro: os add-ons dependem do poder dele." };
-      return { kind: "addons", list: DBD.addons.filter((a) => a.role === "K" && a.killer === d.killer), title: `Add-ons de The ${d.killer}` };
+      return { kind: "addons", list: DBD.addons.filter((a) => a.role === "K" && a.killer === d.killer), title: `Add-ons ${deK(d.killer)}` };
     }
     const it = d.item && byName.items.get(d.item);
     if (!it) return { kind: "addons", list: [], title: "Add-ons", hint: "Escolha um item primeiro: cada item só aceita os add-ons da categoria dele." };
@@ -534,11 +586,13 @@ function renderInventory() {
     for (const e of list) for (const st of (e._st ||= statusesOf(e))) stCounts[st] = (stCounts[st] || 0) + 1;
     if (ui.status && stCounts[ui.status]) list = list.filter((e) => e._st.includes(ui.status));
   }
-  if ((o.kind === "addons" || o.kind === "items") && !q) list = [...list].sort((a, b) => (RAR_ORDER[a.rarity] ?? 9) - (RAR_ORDER[b.rarity] ?? 9) || a.name.localeCompare(b.name));
+  if ((o.kind === "addons" || o.kind === "items") && !q) list = [...list].sort((a, b) => (RAR_ORDER[a.rarity] ?? 9) - (RAR_ORDER[b.rarity] ?? 9) || dn(a).localeCompare(dn(b)));
+  // perks e oferendas em ordem alfabética do nome que aparece na tela (pt ou en)
+  else if ((o.kind === "perks" || o.kind === "offerings") && !q) list = [...list].sort((a, b) => dn(a).localeCompare(dn(b), LANG.names === "pt" ? "pt-BR" : "en"));
   if (q) {
-    const byNameHit = list.filter((e) => fold(e.name + " " + (e.owner || "")).includes(q));
+    const byNameHit = list.filter((e) => fold(e.name + " " + (e.name_pt || "") + " " + (e.owner || "") + " " + ownerDn(e.owner)).includes(q));
     const byText = list.filter((e) => !byNameHit.includes(e) && fold(e.text).includes(q));
-    byNameHit.sort((a, b) => (fold(a.name).startsWith(q) ? 0 : 1) - (fold(b.name).startsWith(q) ? 0 : 1));
+    byNameHit.sort((a, b) => (fold(dn(a)).startsWith(q) ? 0 : 1) - (fold(dn(b)).startsWith(q) ? 0 : 1));
     list = byNameHit.concat(byText);
   }
 
@@ -548,19 +602,19 @@ function renderInventory() {
   let rows;
   if (o.kind === "killers") {
     const k = d.killer && killers.get(d.killer);
-    rows = (k ? `<div class="power-desc"><h6>${esc(k.power)} · poder de The ${esc(k.name)}${helpBtn("killer")}</h6>${killerStats(k)}<div class="desc">${k.powerDesc}</div></div>` : "") +
-      `<div class="kgrid">${list.filter((k) => !q || fold(k.name).includes(q) || fold(k.realName).includes(q) || fold(k.power).includes(q)).map((k) => `
+    rows = (k ? `<div class="power-desc"><h6>${esc(kpw(k))} · poder ${esc(deK(k.name))}${helpBtn("killer")}</h6>${killerStats(k)}<div class="desc">${k.powerDesc}</div></div>` : "") +
+      `<div class="kgrid">${list.filter((k) => !q || fold(k.name + " " + (k.name_pt || "") + " " + k.realName + " " + k.power + " " + (k.power_pt || "")).includes(q)).map((k) => `
         <button class="kcard ${d.killer === k.name ? "on" : ""}" data-pick="${esc(k.name)}">${killerTile(k)}<span class="own ${own.has(k.name) ? "on" : ""}" data-own="killers|${esc(k.name)}" role="button" title="${own.has(k.name) ? "Tenho este killer (clique para desmarcar)" : "Marcar: tenho este killer"}">${CHECK}</span><b>The ${esc(k.name)}</b><span>${esc(k.power)}</span>${killerStats(k, true)}${k.isNew ? `<span class="rar new">Novo</span>` : ""}</button>`).join("")}</div>`;
   } else {
     rows = list.map((e) => {
       const isTaken = taken.has(e.name);
-      const sub = o.kind === "perks" ? (e.owner ? `Perk de ${esc(e.owner)}` : "Perk geral")
+      const sub = o.kind === "perks" ? (e.owner ? `Perk de ${esc(ownerDn(e.owner))}` : "Perk geral")
         : o.kind === "items" ? esc(CAT_PT[e.category] || e.category)
         : o.kind === "offerings" ? (e.role === "both" ? "Survivor e Killer" : e.role === "S" ? "Survivor" : "Killer") : "";
       const tier = ui.slot.startsWith("perk") ? d.tiers[+ui.slot.slice(4)] : 3;
       return `<button class="opt ${cur === e.name ? "on" : ""} ${isTaken ? "taken" : ""}" data-pick="${esc(e.name)}" ${isTaken ? 'title="Já equipado em outro espaço"' : ""}>
         <span class="o-ic">${tile(o.kind, e, tier)}${own ? `<span class="own ${own.has(e.name) ? "on" : ""}" data-own="perks|${esc(e.name)}" role="button" title="${own.has(e.name) ? "Tenho esta perk (clique para desmarcar)" : "Marcar: tenho esta perk"}">${CHECK}</span>` : ""}</span>
-        <span class="o-name"><b>${esc(e.name)}</b>${o.kind !== "perks" ? `<span class="rar ${e.rarity}">${RAR_PT[e.rarity] || e.rarity}</span>` : ""}${e.isNew ? `<span class="rar new">Novo · texto em inglês</span>` : e.changed ? `<span class="rar new">Mudou no patch · inglês</span>` : ""}<span>${sub}</span></span>
+        <span class="o-name"><b>${esc(dn(e))}</b>${o.kind !== "perks" ? `<span class="rar ${e.rarity}">${RAR_PT[e.rarity] || e.rarity}</span>` : ""}${e.isNew ? `<span class="rar new">Novo · texto em inglês</span>` : e.changed ? `<span class="rar new">Mudou no patch · inglês</span>` : ""}<span>${sub}</span></span>
         <span class="o-desc desc">${e.desc}</span></button>`;
     }).join("");
   }
@@ -692,7 +746,7 @@ function renderSummary() {
       const key = `${x.slot}|${x.e.name}|${mi}`;
       const v = modValue(m, x.tier);
       if (!groups.has(m.stat)) groups.set(m.stat, []);
-      groups.get(m.stat).push({ key, v, exempt: x.kind === "addons", on: !d.off[key], who: x.e.name, label: x.label, text: m.text });
+      groups.get(m.stat).push({ key, v, exempt: x.kind === "addons", on: !d.off[key], who: dn(x.e), label: x.label, text: m.text });
     });
   }
   // um "healing speed" genérico também conta para cura altruísta e autocura
@@ -726,8 +780,8 @@ function renderSummary() {
       <div class="stat-rows">${rows}</div>${math}</div>`;
   }).join("");
 
-  const pieces = (killer ? [`<div class="piece">${killerTile(killer)}<div><h6>${esc(killer.power)} <span class="k">Poder · The ${esc(killer.name)}</span></h6>${killerStats(killer)}<div class="desc">${killer.powerDesc}</div></div></div>`] : [])
-    .concat(eq.map((x) => `<div class="piece">${tile(x.kind, x.e, x.tier)}<div><h6>${esc(x.e.name)} <span class="k">${esc(x.label)}${x.kind === "perks" ? " · Tier " + "I".repeat(x.tier) : ""}</span></h6><div class="desc">${x.e.desc}</div></div></div>`));
+  const pieces = (killer ? [`<div class="piece">${killerTile(killer)}<div><h6>${esc(kpw(killer))} <span class="k">Poder · ${esc(kdn(killer))}</span></h6>${killerStats(killer)}<div class="desc">${killer.powerDesc}</div></div></div>`] : [])
+    .concat(eq.map((x) => `<div class="piece">${tile(x.kind, x.e, x.tier)}<div><h6>${esc(dn(x.e))} <span class="k">${esc(x.label)}${x.kind === "perks" ? " · Tier " + "I".repeat(x.tier) : ""}</span></h6><div class="desc">${x.e.desc}</div></div></div>`));
 
   // ── resumo geral da build ──
   const calc = stats.map(([stat, cs]) => {
@@ -759,13 +813,13 @@ function renderSummary() {
       first = (li ? li[1] : plain).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
       if (first.length > 150) first = first.slice(0, 147).replace(/\s\S*$/, "") + "…";
     }
-    notes.push(`<div class="ov-note"><b>${esc(x.e.name)}</b> <em>${esc(x.label)}</em>${tags.length ? `<span class="ov-tags">${tags.map((t) => `<i>${esc(t)}</i>`).join("")}</span>` : ""}${first ? `<p>${esc(first)}</p>` : ""}</div>`);
+    notes.push(`<div class="ov-note"><b>${esc(dn(x.e))}</b> <em>${esc(x.label)}</em>${tags.length ? `<span class="ov-tags">${tags.map((t) => `<i>${esc(t)}</i>`).join("")}</span>` : ""}${first ? `<p>${esc(first)}</p>` : ""}</div>`);
   }
-  const warn = warningsOf(d, byName);
+  const warn = warningsOf(d, byName, { dn, deK });
   const totalsMap = Object.fromEntries(calc.map((x) => [x.stat, x.r.total]));
   const res = d.role === "S" && d.item ? itemResource(byName.items.get(d.item), d.addons.map((n) => n && byName.addons.get(n)).filter(Boolean), totalsMap) : null;
-  const resBlock = res ? `<div class="ov-sec"><h6>${esc(d.item)} na partida${helpBtn("resource")}</h6>${res.map(([k, v]) => `<div class="ov-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}<p class="ov-foot">Aproximado: 1 carga por segundo de uso, com os bônus de velocidade desta build.</p></div>` : "";
-  const mainPiece = d.role === "K" ? (killer ? `The ${esc(killer.name)} · ${esc(killer.power)}` : "sem killer") : (d.item ? esc(d.item) : "sem item");
+  const resBlock = res ? `<div class="ov-sec"><h6>${esc(DN("items", d.item))} na partida${helpBtn("resource")}</h6>${res.map(([k, v]) => `<div class="ov-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}<p class="ov-foot">Aproximado: 1 carga por segundo de uso, com os bônus de velocidade desta build.</p></div>` : "";
+  const mainPiece = d.role === "K" ? (killer ? `${esc(kdn(killer))} · ${esc(kpw(killer))}` : "sem killer") : (d.item ? esc(DN("items", d.item)) : "sem item");
   const nPerks = d.perks.filter(Boolean).length, nAdd = d.addons.filter(Boolean).length;
   const line = (x) => {
     const extra = [];
@@ -817,7 +871,7 @@ function searchPool() {
 }
 function addonFits(a) {
   const d = ui.draft;
-  if (a.role === "K") return d.killer === a.killer ? null : (d.killer ? `É do poder de The ${a.killer}` : `Escolha The ${a.killer} primeiro`);
+  if (a.role === "K") return d.killer === a.killer ? null : (d.killer ? `É do poder ${deK(a.killer)}` : `Escolha ${KDN(a.killer)} primeiro`);
   const it = d.item && byName.items.get(d.item);
   if (!it) return `Escolha um item de ${CAT_PT[a.category] || a.category} primeiro`;
   return it.category === a.category ? null : `Só serve em ${CAT_PT[a.category] || a.category}`;
@@ -827,7 +881,7 @@ function searchResults(q) {
   if (!q) return [];
   const scored = [];
   for (const x of searchPool()) {
-    const n = (x.kind === "killers" ? "The " + x.e.name + " " + x.e.name + " " + (x.e.realName || "") + " " + x.e.power : x.e.name);
+    const n = (x.kind === "killers" ? "The " + x.e.name + " " + x.e.name + " " + (x.e.name_pt || "") + " " + (x.e.realName || "") + " " + x.e.power + " " + (x.e.power_pt || "") : x.e.name + " " + (x.e.name_pt || ""));
     const n2 = fold(n);
     const i = n2.indexOf(q);
     if (i < 0) continue;
@@ -859,14 +913,14 @@ async function openSearch() {
       : !res.length ? `<div class="inv-hint" style="padding:26px">Nada com “${esc(q)}”.</div>`
       : res.map((x, i) => {
         const why = x.kind === "addons" ? addonFits(x.e) : null;
-        const sub = x.kind === "perks" ? (x.e.owner ? `Perk de ${esc(x.e.owner)}` : "Perk geral")
+        const sub = x.kind === "perks" ? (x.e.owner ? `Perk de ${esc(ownerDn(x.e.owner))}` : "Perk geral")
           : x.kind === "items" ? esc(CAT_PT[x.e.category] || x.e.category)
-          : x.kind === "addons" ? esc(x.e.role === "K" ? `Add-on · The ${x.e.killer}` : `Add-on · ${CAT_PT[x.e.category] || x.e.category}`)
-          : x.kind === "killers" ? esc(x.e.power) : "Oferenda";
+          : x.kind === "addons" ? esc(x.e.role === "K" ? `Add-on · ${KDN(x.e.killer)}` : `Add-on · ${CAT_PT[x.e.category] || x.e.category}`)
+          : x.kind === "killers" ? esc(kpw(x.e)) : "Oferenda";
         const ic = x.kind === "killers" ? killerTile(x.e) : tile(x.kind, x.e, 3);
         return `<button class="opt ${why ? "taken" : ""}" data-gpick="${i}" ${why ? `title="${esc(why)}"` : ""}>
           <span class="o-ic">${ic}</span>
-          <span class="o-name"><b>${esc(x.kind === "killers" ? "The " + x.e.name : x.e.name)}</b><span class="rar ${x.e.rarity || ""}" style="${x.e.rarity ? "" : "display:none"}">${RAR_PT[x.e.rarity] || ""}</span><span>${KIND_PT[x.kind]} · ${sub}</span>${why ? `<span style="color:var(--amber)">${esc(why)}</span>` : ""}</span>
+          <span class="o-name"><b>${esc(x.kind === "killers" ? kdn(x.e) : dn(x.e))}</b><span class="rar ${x.e.rarity || ""}" style="${x.e.rarity ? "" : "display:none"}">${RAR_PT[x.e.rarity] || ""}</span><span>${KIND_PT[x.kind]} · ${sub}</span>${why ? `<span style="color:var(--amber)">${esc(why)}</span>` : ""}</span>
           <span class="o-desc desc">${x.kind === "killers" ? x.e.powerDesc : x.e.desc}</span></button>`;
       }).join("");
     m._res = res;
@@ -909,7 +963,7 @@ function equipFromSearch(x) {
   else ui.slot = "offering";
   ui.search = ""; ui.filter = "all";
   pick(name);
-  toast(`${x.kind === "killers" ? "The " + name : name} equipado.`);
+  toast(`${x.kind === "killers" ? kdn(x.e) : dn(x.e)} equipado.`);
   return true;
 }
 
@@ -1009,7 +1063,7 @@ function miniCycle() {
 function miniModel(d) {
   if (!d) return null;
   const en = I18N.lang === "en";
-  const T = (kind, e, tier = 3) => e ? { name: kind === "killers" ? "The " + e.name : e.name, img: e.img, bg: kind === "killers" ? null : bgFor(kind, e, tier) } : null;
+  const T = (kind, e, tier = 3) => e ? { name: kind === "killers" ? kdn(e) : dn(e), img: e.img, bg: kind === "killers" ? null : bgFor(kind, e, tier) } : null;
   const K = d.role === "K";
   const main = K ? T("killers", d.killer && killers.get(d.killer)) : T("items", d.item && byName.items.get(d.item));
   const c = !K && d.char && charOf(d.char);
@@ -1090,7 +1144,7 @@ async function openRanking() {
       const fit = r.kind === "addons" ? addonFits(r.e) : null;
       const tiers = r.tiers ? `<small>${r.tiers.map((v, k) => `${"I".repeat(k + 1)} ${fmtPct(v)}`).join(" · ")}</small>` : "";
       return `<div class="rk-row"><span class="rk-n">${i + 1}</span><span class="rk-ic">${tile(r.kind, r.e, 3)}</span>
-        <span class="rk-name"><b class="no-tr">${esc(r.e.name)}</b><span>${KN[r.kind]}${r.e.owner ? " · " + esc(r.e.owner) : r.e.killer ? " · The " + esc(r.e.killer) : r.e.category ? " · " + esc(CAT_PT[r.e.category] || r.e.category) : ""}${fit ? ` · <em>${esc(fit)}</em>` : ""}</span></span>
+        <span class="rk-name"><b class="no-tr">${esc(dn(r.e))}</b><span>${KN[r.kind]}${r.e.owner ? " · " + esc(ownerDn(r.e.owner)) : r.e.killer ? " · " + esc(KDN(r.e.killer)) : r.e.category ? " · " + esc(CAT_PT[r.e.category] || r.e.category) : ""}${fit ? ` · <em>${esc(fit)}</em>` : ""}</span></span>
         <span class="rk-v ${r.v > 0 ? "pos" : "neg"}">${fmtPct(r.v)}${tiers}</span>
         <button class="btn sm" data-mval="${r.kind}|${esc(r.e.name)}" ${fit ? "disabled" : ""}>Equipar</button></div>`;
     }).join("") || `<p class="sum-empty">Nada com esse efeito neste lado.</p>`;
@@ -1155,9 +1209,9 @@ async function openTeams() {
         return `<label class="swf-slot"><span class="swf-av">${ch ? `<img src="${ch.img}" alt="">` : `<img class="sil" src="${UIC("survivor")}" alt="">`}</span><select class="field swfsel" data-swf="${i}">${opts(cur.members[i])}</select></label>`; }).join("")}</div>
       ${mem.length ? `<h6 class="upd-h">Cobertura do grupo</h6><div class="swf-bars">${rep.bars}</div>
       ${rep.gaps.length ? `<p class="ov-warn">Ninguém cobre: ${rep.gaps.map(esc).join(", ")}.</p>` : `<p class="dlg-text">O grupo cobre todas as funções principais.</p>`}
-      ${rep.dupes.length ? `<p class="ov-warn">Perks repetidas: ${rep.dupes.map(([n, w]) => `<b class="no-tr">${esc(n)}</b> (${w.map(esc).join(", ")})`).join("; ")}.</p>` : ""}
-      ${rep.offDupes.length ? `<p class="ov-warn">Oferendas iguais: ${rep.offDupes.map(([n, w]) => `<b class="no-tr">${esc(n)}</b> (${w.map(esc).join(", ")})`).join("; ")}.</p>` : ""}
-      <p class="dlg-text"><b>Itens:</b> <span class="no-tr">${rep.items.map(esc).join(", ") || "nenhum"}</span>.</p>` : `<p class="dlg-text">Escolha as builds de cada jogador acima.</p>`}`;
+      ${rep.dupes.length ? `<p class="ov-warn">Perks repetidas: ${rep.dupes.map(([n, w]) => `<b class="no-tr">${esc(DN("perks", n))}</b> (${w.map(esc).join(", ")})`).join("; ")}.</p>` : ""}
+      ${rep.offDupes.length ? `<p class="ov-warn">Oferendas iguais: ${rep.offDupes.map(([n, w]) => `<b class="no-tr">${esc(DN("offerings", n))}</b> (${w.map(esc).join(", ")})`).join("; ")}.</p>` : ""}
+      <p class="dlg-text"><b>Itens:</b> <span class="no-tr">${rep.items.map((n) => esc(DN("items", n))).join(", ") || "nenhum"}</span>.</p>` : `<p class="dlg-text">Escolha as builds de cada jogador acima.</p>`}`;
     translateDom(box);
     $("#" + BOX + " #swfname").addEventListener("input", (ev) => { cur.name = ev.target.value.trim() || "Time"; saveStore(); });
     box.querySelectorAll(".swfsel").forEach((sel) => sel.addEventListener("change", () => { cur.members[+sel.dataset.swf] = sel.value || null; saveStore(); draw(); }));
@@ -1626,10 +1680,10 @@ function randomBuild() {
 function shareText(p) {
   const tier = (i) => " " + "I".repeat(p.tiers[i] || 3);
   const lines = [`${p.name || "Build"} (${p.role === "K" ? "Killer" : "Survivor"})`];
-  if (p.role === "K") lines.push(`Killer: ${p.killer ? "The " + p.killer : "-"}`); else { if (p.char) lines.push(`Personagem: ${p.char}`); lines.push(`Item: ${p.item || "-"}`); }
-  lines.push(`Add-ons: ${p.addons.filter(Boolean).join(", ") || "-"}`);
-  lines.push(`Oferenda: ${p.offering || "-"}`);
-  lines.push(`Perks: ${p.perks.map((n, i) => (n ? n + tier(i) : null)).filter(Boolean).join(", ") || "-"}`);
+  if (p.role === "K") lines.push(`Killer: ${p.killer ? KDN(p.killer) : "-"}`); else { if (p.char) lines.push(`Personagem: ${p.char}`); lines.push(`Item: ${p.item ? DN("items", p.item) : "-"}`); }
+  lines.push(`Add-ons: ${p.addons.filter(Boolean).map((n) => DN("addons", n)).join(", ") || "-"}`);
+  lines.push(`Oferenda: ${p.offering ? DN("offerings", p.offering) : "-"}`);
+  lines.push(`Perks: ${p.perks.map((n, i) => (n ? DN("perks", n) + tier(i) : null)).filter(Boolean).join(", ") || "-"}`);
   if (p.notes) lines.push(`Notas: ${p.notes}`);
   lines.push(`Código (DBD Builds): ${encodeBuild(p)}`);
   return lines.join("\n");
@@ -1751,13 +1805,13 @@ function compareBuilds() {
     const stats = [...new Set([...ta.keys(), ...tb.keys()])].sort((x, y) => statName(x).localeCompare(statName(y), "pt-BR"));
     const cell = (v) => v === undefined ? `<span class="faint">—</span>` : `<b class="${v > 0 ? "pos" : "neg"}">${fmtPct(v)}</b>`;
     const diff = (a = 0, b = 0) => { const v = b - a; return Math.abs(v) < 1e-9 ? `<span class="faint">igual</span>` : `<b class="${v > 0 ? "pos" : "neg"}">${fmtPct(v)}</b>`; };
-    const perksOf = (P) => P.perks.map((n) => n || "—").join(", ");
+    const perksOf = (P) => P.perks.map((n) => (n ? DN("perks", n) : "—")).join(", ");
     const both = new Set(A.perks.filter((n) => n && B.perks.includes(n)));
     $("#cmpout").innerHTML = `<div class="cmp-cards">${[A, B].map((P) => profCard(P).replace("<button", "<div").replace(/<\/button>\s*$/, "</div>").replace(/data-open="[^"]*"/, "")).join("")}</div>
       <table class="cmp"><thead><tr><th>Efeito</th><th>${esc(A.name)}</th><th>${esc(B.name)}</th><th>Diferença (2ª − 1ª)</th></tr></thead><tbody>
       ${stats.map((st) => `<tr><td>${statIcon(st)}${esc(statName(st))}</td><td>${cell(ta.get(st))}</td><td>${cell(tb.get(st))}</td><td>${diff(ta.get(st), tb.get(st))}</td></tr>`).join("") || `<tr><td colspan="4" class="faint">Nenhuma das duas tem bônus em %.</td></tr>`}
       </tbody></table>
-      <p class="dlg-text"><b>Perks em comum:</b> ${[...both].map(esc).join(", ") || "nenhuma"}.<br><b>${esc(A.name)}:</b> ${esc(perksOf(A))}<br><b>${esc(B.name)}:</b> ${esc(perksOf(B))}</p>`;
+      <p class="dlg-text"><b>Perks em comum:</b> ${[...both].map((n) => esc(DN("perks", n))).join(", ") || "nenhuma"}.<br><b>${esc(A.name)}:</b> ${esc(perksOf(A))}<br><b>${esc(B.name)}:</b> ${esc(perksOf(B))}</p>`;
   };
   setTimeout(() => { draw(); $("#cmpa").addEventListener("change", draw); $("#cmpb").addEventListener("change", draw); }, 0);
   return p;
@@ -1833,7 +1887,7 @@ async function openShrine() {
       const p = shrinePerk(x.id);
       if (!p) return `<div class="shr unknown"><b>${esc(KNOWN.perkNames[x.id] || x.id)}</b><span>Ainda não está nos dados. Use Atualizar dados do jogo.</span></div>`;
       const mine = own.has(p.name);
-      return `<div class="shr ${mine ? "mine" : ""}">${tile("perks", p, 3)}<b>${esc(p.name)}</b><span>${p.owner ? "Perk de " + esc(p.owner) : "Perk geral"} · ${p.role === "K" ? "Killer" : "Survivor"}</span>
+      return `<div class="shr ${mine ? "mine" : ""}">${tile("perks", p, 3)}<b>${esc(dn(p))}</b><span>${p.owner ? "Perk de " + esc(ownerDn(p.owner)) : "Perk geral"} · ${p.role === "K" ? "Killer" : "Survivor"}</span>
         <span class="shr-price"><img src="${UIC("shards")}" alt="">${(x.shards || 0).toLocaleString(I18N.lang === "en" ? "en-US" : "pt-BR")}</span>
         <button class="btn sm ${mine ? "" : "primary"}" data-shrown="${esc(p.name)}">${mine ? "Já é minha" : "Marcar como minha"}</button></div>`;
     }).join("");
@@ -1907,7 +1961,7 @@ async function drawWide(p) {
   const red = "#c4161d";
   g.fillStyle = red; g.fillRect(56, 54, 5, 22);
   g.fillStyle = "#c4bfb7"; g.font = "700 20px 'Roboto Condensed'"; g.textBaseline = "middle";
-  g.fillText((K ? "KILLER" : "SURVIVOR") + (K && p.killer ? "  ·  THE " + p.killer.toUpperCase() : ""), 72, 66);
+  g.fillText((K ? "KILLER" : "SURVIVOR") + (K && p.killer ? "  ·  " + KDN(p.killer).toUpperCase() : ""), 72, 66);
   g.fillStyle = "#fff"; g.font = "800 60px 'Roboto Condensed'";
   g.fillText((p.name || "Build").toUpperCase().slice(0, 30), 54, 122);
   const ch = !K && p.char && charOf(p.char);
@@ -1944,15 +1998,15 @@ async function drawWide(p) {
   for (let i = 0; i < 4; i++) {
     const e = p.perks[i] && byName.perks.get(p.perks[i]);
     const x = 54 + i * 168, y = 168;
-    if (e) { await drawTile("perks", e, p.tiers[i], x, y, 150); label(e.name, x, y + 166, 150); }
+    if (e) { await drawTile("perks", e, p.tiers[i], x, y, 150); label(dn(e), x, y + 166, 150); }
     else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 40, y + 40, 70, 70); }
   }
   const gy = 380;
   const main = K ? p.killer && killers.get(p.killer) : p.item && byName.items.get(p.item);
-  if (main) { await drawTile(K ? "killers" : "items", main, 3, 54, gy, 110); label(K ? "The " + main.name : main.name, 40, gy + 128, 138); }
-  for (let i = 0; i < 2; i++) { const a = p.addons[i] && byName.addons.get(p.addons[i]); if (a) { await drawTile("addons", a, 3, 210 + i * 120, gy + 12, 92); label(a.name, 200 + i * 120, gy + 128, 112); } }
+  if (main) { await drawTile(K ? "killers" : "items", main, 3, 54, gy, 110); label(K ? kdn(main) : dn(main), 40, gy + 128, 138); }
+  for (let i = 0; i < 2; i++) { const a = p.addons[i] && byName.addons.get(p.addons[i]); if (a) { await drawTile("addons", a, 3, 210 + i * 120, gy + 12, 92); label(dn(a), 200 + i * 120, gy + 128, 112); } }
   const off = p.offering && byName.offerings.get(p.offering);
-  if (off) { await drawTile("offerings", off, 3, 520, gy + 6, 100); label(off.name, 490, gy + 128, 160); }
+  if (off) { await drawTile("offerings", off, 3, 520, gy + 6, 100); label(dn(off), 490, gy + 128, 160); }
   // bonuses
   const tot = totalsOf(p).slice(0, 7);
   let ty = 180;
@@ -1999,7 +2053,7 @@ async function drawTall(p) {
   else if (K && p.killer && killers.get(p.killer)) { await drawTile("killers", killers.get(p.killer), 3, W / 2 - 130, 100, 260); y = 420; }
   g.fillStyle = red; g.fillRect(W / 2 - 60, y - 4, 120, 5);
   g.fillStyle = "#c4bfb7"; g.font = "700 30px 'Roboto Condensed'"; g.textAlign = "center";
-  g.fillText((K ? "KILLER" : "SURVIVOR") + (ch ? "  ·  " + ch.name.toUpperCase() : K && p.killer ? "  ·  THE " + p.killer.toUpperCase() : ""), W / 2, y + 40);
+  g.fillText((K ? "KILLER" : "SURVIVOR") + (ch ? "  ·  " + ch.name.toUpperCase() : K && p.killer ? "  ·  " + KDN(p.killer).toUpperCase() : ""), W / 2, y + 40);
   g.fillStyle = "#fff";
   let fs = 92; const name = (p.name || "Build").toUpperCase().slice(0, 30);
   for (; fs > 48; fs -= 4) { g.font = `800 ${fs}px 'Roboto Condensed'`; if (g.measureText(name).width <= W - 120) break; }
@@ -2009,7 +2063,7 @@ async function drawTall(p) {
   for (let i = 0; i < 4; i++) {
     const e = p.perks[i] && byName.perks.get(p.perks[i]);
     const x = i % 2 ? W / 2 + 30 : W / 2 - 30 - sz, yy = py + Math.floor(i / 2) * (sz + 90);
-    if (e) { await drawTile("perks", e, p.tiers[i], x, yy, sz); label(e.name, x, yy + sz + 26, sz, 30); }
+    if (e) { await drawTile("perks", e, p.tiers[i], x, yy, sz); label(dn(e), x, yy + sz + 26, sz, 30); }
     else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 90, yy + 90, 120, 120); }
   }
   // linha das peças
@@ -2021,7 +2075,7 @@ async function drawTall(p) {
   const off = p.offering && byName.offerings.get(p.offering);
   if (off) gear.push(["offerings", off]);
   const gs = 150, gw = gear.length * gs + Math.max(0, gear.length - 1) * 40;
-  for (let i = 0; i < gear.length; i++) { const x = (W - gw) / 2 + i * (gs + 40); await drawTile(gear[i][0], gear[i][1], 3, x, gy, gs); label(gear[i][1].name, x - 20, gy + gs + 24, gs + 40, 22); }
+  for (let i = 0; i < gear.length; i++) { const x = (W - gw) / 2 + i * (gs + 40); await drawTile(gear[i][0], gear[i][1], 3, x, gy, gs); label(gear[i][0] === "killers" ? kdn(gear[i][1]) : dn(gear[i][1]), x - 20, gy + gs + 24, gs + 40, 22); }
   // bonuses
   let by = gy + (gear.length ? gs + 110 : 0);
   const tot = totalsOf(p).slice(0, 6);
@@ -2053,7 +2107,7 @@ async function drawCompact(p) {
   for (let i = 0; i < 4; i++) {
     const e = p.perks[i] && byName.perks.get(p.perks[i]);
     const x = 40 + i * 240, y = 72, sz = 190;
-    if (e) { await drawTile("perks", e, p.tiers[i], x + 5, y, sz); label(e.name, x - 10, y + sz + 30, 220, 20); }
+    if (e) { await drawTile("perks", e, p.tiers[i], x + 5, y, sz); label(dn(e), x - 10, y + sz + 30, 220, 20); }
     else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 60, y + 60, 70, 70); }
   }
   return c.toDataURL("image/png");
@@ -2156,7 +2210,8 @@ document.addEventListener("click", async (ev) => {
   const hq = t.closest("[data-help]");
   if (hq) { ev.preventDefault(); return showHelp(hq.dataset.help); }
   const lg = t.closest("[data-lang]");
-  if (lg) return setLang(lg.dataset.lang);
+  if (lg) return langClick(lg.dataset.lang);
+  if (langMenuOpen && !t.closest(".lang-menu")) { langMenuOpen = false; renderLang(); }
   const nav = t.closest("[data-nav]");
   if (nav) { if (ui.view === "home") return; if (!(await confirmLeave())) return; ui.view = "home"; ui.role = null; ui.draft = null; ui.slot = null; return render(); }
   const role = t.closest("[data-role]");
@@ -2313,6 +2368,7 @@ document.addEventListener("input", (ev) => {
   }
 });
 document.addEventListener("change", async (ev) => {
+  if (ev.target.id === "lm-names" || ev.target.id === "lm-desc") return setLangMode("mix", ev.target.id === "lm-names" ? ev.target.value : null, ev.target.id === "lm-desc" ? ev.target.value : null);
   if (ev.target.id && ev.target.id.startsWith("set-") && (await settingChanged(ev.target))) return;
   if (ev.target.id === "tagsel") { ui.tag = ev.target.value || null; renderInventory(); $("#inv .inv-list").scrollTop = 0; return; }
   if (ev.target.id === "statsel") { ui.status = ev.target.value || null; renderInventory(); $("#inv .inv-list").scrollTop = 0; return; }
@@ -2422,7 +2478,7 @@ for (const kind of ["items", "addons", "perks", "offerings"]) {
 }
 await loadStore();
 storeDefaults();
-I18N.lang = store.prefs.lang === "en" ? "en" : "pt";
+applyLangPrefs();
 document.documentElement.lang = I18N.lang === "en" ? "en" : "pt-BR";
 swapTexts();
 renderLang();

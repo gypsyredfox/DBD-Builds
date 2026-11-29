@@ -1,12 +1,23 @@
+# ── pessoal: NUNCA vai para o GitHub ──
+.env
+.env.*
+!.env.example
+HANDOFF*.md
+.claude/
+*.log
+
+# ── gerado ao compilar ──
 /target/
 /gen/
+*.exe
+*.exe.old
+*.exe.new
+__pycache__/
+
+# ── dados e imagens do jogo (gerados pelos scripts de tools/) ──
 /data/
 /ui/img/*
 !/ui/img/app-icon.png
 /ui/js/data.js
 /ui/js/known.js
-*.log
-__pycache__/
-HANDOFF*.md
-.claude/
-*.exe
+/icons/old/

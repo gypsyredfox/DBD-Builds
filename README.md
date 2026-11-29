@@ -4,6 +4,12 @@ Desktop app (Windows, single EXE) for planning and organizing **Dead by Daylight
 
 Aplicativo de desktop (Windows, EXE único) para montar e organizar builds de **Dead by Daylight**: perfis de Sobrevivente e Assassino com perks, item ou poder, add-ons e oferenda, e a soma real de cada bônus numérico da build.
 
+## Download
+
+Get `DBD-Builds.exe` from the [latest release](../../releases/latest) and run it (no install needed). The app checks this repository's releases on start and every hour; when a new version is out it shows a notice with a **Download** button that downloads it, checks its SHA-256, swaps the EXE and restarts.
+
+Baixe o `DBD-Builds.exe` da [última versão](../../releases/latest) e abra (não precisa instalar). O programa confere as versões deste repositório ao abrir e a cada hora; quando sai uma nova, aparece um aviso com o botão **Baixar**, que baixa, confere o SHA-256, troca o EXE e reinicia.
+
 ## Features / Funções
 
 - Survivor and Killer builds saved as profiles (tags, character, notes, manual order, batch actions)
@@ -20,9 +26,9 @@ Aplicativo de desktop (Windows, EXE único) para montar e organizar builds de **
 - Plain HTML/CSS/JavaScript UI (`ui/`), no framework, no bundler
 - Python scripts that build the game data (`tools/`)
 
-## Game data and images are NOT included
+## Game data and images are NOT in the source
 
-This repository holds only the source code. Game data (perks, items, add-ons, offerings, descriptions) and all game images belong to Behaviour Interactive and are not distributed here. They are generated locally from public sources:
+This repository's source tree holds only code (the release EXE embeds the generated data and images). Game data (perks, items, add-ons, offerings, descriptions) and all game images belong to Behaviour Interactive and are not distributed here. They are generated locally from public sources:
 
 | Step | Command | Output |
 |------|---------|--------|
@@ -52,6 +58,18 @@ Tests for the bonus stacking rules: `node tools/test-stack.mjs`.
 
 - `DBDB_DATA_DIR` - store profiles and backups in this folder instead of the default app data / Documents folders
 - `DBDB_ALLOW_SECOND_INSTANCE=1` - allow a second instance (testing)
+- `DBDB_FAKE_VERSION=x.y.z` - pretend to be another version (testing the in-app update)
+
+## Releases and in-app update
+
+The updater (`app_update_check` / `app_update_install` in `src/main.rs`) reads `releases/latest` of this repository and expects two assets: `DBD-Builds.exe` and `DBD-Builds.exe.sha256` (`<sha256>  DBD-Builds.exe`). A release whose tag (`vX.Y.Z`) is higher than the running version triggers the notice.
+
+To publish a version: copy `.env.example` to `.env` (git-ignored) and fill it in, then run `python tools/release.py X.Y.Z "what changed"` (`--dry-run` builds and checks without pushing). It builds in a neutral folder with `--remap-path-prefix`, refuses an EXE that contains any `PERSONAL_WORDS` from `.env`, and creates the release.
+
+## Keeping personal data out
+
+- Personal values (accounts, e-mail, words to block) live only in `.env`, listed in `.gitignore`.
+- `tools/check_personal.py` scans staged files, commit messages and binaries for those words. Install it as git hooks: `pre-commit` runs `python tools/check_personal.py --staged`, `commit-msg` runs `python tools/check_personal.py --msg "$1"`.
 
 ## License
 

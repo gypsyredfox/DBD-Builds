@@ -618,6 +618,7 @@ export const HELP = {
         "<b>Avisar quando o jogo tiver novidades</b>: a checagem diária que acende o <b>!</b> no ícone de atualizar. Desligando, o programa não acessa a internet sozinho.",
         "<b>Backup automático diário</b>: a cópia diária em Documentos › DBD Builds › Automático (10 mais recentes). Desligando, só o botão Backup salva cópias.",
         "<b>Tamanho da interface</b>: o mesmo controle − 100% + que fica ao lado das bandeiras.",
+        "<b>Avisar quando sair versão nova do programa</b>: ao abrir e a cada hora o programa confere se há versão nova e mostra um aviso com o botão <b>Baixar</b>. <b>Procurar atualização agora</b> faz a conferência na hora e mostra a versão em uso.",
       ]),
       P("Program-wide options. Each change applies at once and is saved.")
       + L([
@@ -626,6 +627,30 @@ export const HELP = {
         "<b>Notify when the game has news</b>: the daily check that lights the <b>!</b> on the update icon. When off, the program never goes online by itself.",
         "<b>Daily automatic backup</b>: the daily copy in Documents › DBD Builds › Automático (10 newest). When off, only the Backup button saves copies.",
         "<b>Interface size</b>: the same − 100% + control that sits next to the flags.",
+        "<b>Notify when a new program version is out</b>: on start and every hour the program checks for a new version and shows a notice with a <b>Download</b> button. <b>Check for updates now</b> checks right away and shows the version in use.",
+      ]),
+    ],
+  },
+  appupdate: {
+    t: ["Nova versão do programa", "New program version"],
+    b: [
+      P("Quando sai uma versão nova do DBD Builds, este aviso aparece sozinho (ao abrir o programa e a cada hora).")
+      + L([
+        "<b>Baixar</b>: baixa a versão nova, confere se o arquivo chegou inteiro (SHA-256), troca o programa e reinicia. Leva alguns segundos e a barra mostra o andamento.",
+        "Seus perfis, configurações e backups <b>não mudam</b>: ficam fora do programa e a versão nova abre com tudo.",
+        "Se o perfil aberto tem mudanças não salvas, o programa pergunta antes.",
+        "<b>Agora não</b>: o aviso só volta quando você abrir o programa de novo.",
+        "Se algo der errado (internet caiu, arquivo corrompido), nada é trocado e você continua na versão atual.",
+        "Desligue o aviso em Configurações; lá também há o botão <b>Procurar atualização agora</b>.",
+      ]),
+      P("When a new DBD Builds version is out, this notice shows up by itself (when the program opens and every hour).")
+      + L([
+        "<b>Download</b>: downloads the new version, checks the file arrived whole (SHA-256), swaps the program and restarts. It takes a few seconds and the bar shows the progress.",
+        "Your profiles, settings and backups <b>do not change</b>: they live outside the program and the new version opens with everything.",
+        "If the open profile has unsaved changes, the program asks first.",
+        "<b>Not now</b>: the notice only comes back the next time you open the program.",
+        "If something goes wrong (internet dropped, corrupted file), nothing is swapped and you stay on the current version.",
+        "Turn the notice off in Settings; the <b>Check for updates now</b> button is there too.",
       ]),
     ],
   },

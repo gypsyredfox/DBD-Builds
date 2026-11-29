@@ -419,6 +419,179 @@ fn reveal_backup(app: tauri::AppHandle, path: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/* ───────────── atualização do programa (GitHub Releases) ───────────── */
+const REPO: &str = "gypsyredfox/DBD-Builds";
+const ASSET: &str = "DBD-Builds.exe";
+
+fn ver_parts(s: &str) -> Vec<u64> {
+    s.trim().trim_start_matches('v').split('.').map(|p| p.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0)).collect()
+}
+fn ver_newer(latest: &str, current: &str) -> bool {
+    let (a, b) = (ver_parts(latest), ver_parts(current));
+    for i in 0..a.len().max(b.len()) {
+        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
+        if x != y {
+            return x > y;
+        }
+    }
+    false
+}
+/// Versão em uso. DBDB_FAKE_VERSION só serve para testar a atualização.
+fn current_version() -> String {
+    std::env::var("DBDB_FAKE_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string())
+}
+
+struct Release {
+    tag: String,
+    notes: String,
+    exe_url: String,
+    sha_url: String,
+    size: u64,
+}
+
+fn latest_release() -> Result<Release, String> {
+    let r = agent()
+        .get(&format!("https://api.github.com/repos/{REPO}/releases/latest"))
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| e.to_string())?;
+    let v: serde_json::Value = serde_json::from_str(&r.into_string().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let tag = v["tag_name"].as_str().ok_or("versão sem nome")?.to_string();
+    let assets = v["assets"].as_array().cloned().unwrap_or_default();
+    let find = |name: &str| assets.iter().find(|a| a["name"].as_str() == Some(name)).cloned();
+    let exe = find(ASSET).ok_or("a versão nova não tem o EXE")?;
+    let sha = find(&format!("{ASSET}.sha256")).ok_or("a versão nova não tem o arquivo de conferência")?;
+    let prefix = format!("https://github.com/{REPO}/releases/download/");
+    let exe_url = exe["browser_download_url"].as_str().unwrap_or("").to_string();
+    let sha_url = sha["browser_download_url"].as_str().unwrap_or("").to_string();
+    if !exe_url.starts_with(&prefix) || !sha_url.starts_with(&prefix) {
+        return Err("endereço de download inesperado".into());
+    }
+    Ok(Release { tag, notes: v["body"].as_str().unwrap_or("").to_string(), exe_url, sha_url, size: exe["size"].as_u64().unwrap_or(0) })
+}
+
+#[tauri::command]
+async fn app_update_check() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let cur = current_version();
+        let r = latest_release()?;
+        Ok(serde_json::json!({
+            "current": cur,
+            "latest": r.tag.trim_start_matches('v'),
+            "newer": ver_newer(&r.tag, &cur),
+            "notes": r.notes,
+            "size": r.size,
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn hidden(cmd: &mut std::process::Command) -> &mut std::process::Command {
+    use std::os::windows::process::CommandExt;
+    cmd.creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+}
+
+/// Baixa o EXE novo, confere o SHA-256, troca o arquivo e reinicia.
+#[tauri::command]
+async fn app_update_install(app: tauri::AppHandle) -> Result<(), String> {
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        use sha2::{Digest, Sha256};
+        use std::io::{Read, Write};
+        let rel = latest_release()?;
+        if !ver_newer(&rel.tag, &current_version()) {
+            return Err("já está na versão mais nova".into());
+        }
+        let want = agent().get(&rel.sha_url).call().map_err(|e| e.to_string())?.into_string().map_err(|e| e.to_string())?;
+        let want: String = want.trim().chars().take(64).collect::<String>().to_ascii_lowercase();
+        if want.len() != 64 || !want.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err("arquivo de conferência inválido".into());
+        }
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let newf = exe.with_extension("exe.new");
+        let oldf = exe.with_extension("exe.old");
+        // sem limite de tempo total (conexão lenta), só por conexão e por leitura
+        let dl = ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(20))
+            .timeout_read(std::time::Duration::from_secs(60))
+            .user_agent("Mozilla/5.0 (DBDBuilds personal build planner)")
+            .build();
+        let resp = dl.get(&rel.exe_url).call().map_err(|e| e.to_string())?;
+        let total: u64 = resp.header("Content-Length").and_then(|s| s.parse().ok()).unwrap_or(rel.size);
+        let mut rd = resp.into_reader().take(200 * 1024 * 1024);
+        let mut out = fs::File::create(&newf).map_err(|e| format!("não consegui gravar na pasta do programa: {e}"))?;
+        let mut hasher = Sha256::new();
+        let (mut got, mut last, mut buf) = (0u64, 0u64, vec![0u8; 64 * 1024]);
+        let mut head = Vec::new();
+        loop {
+            let n = rd.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            if head.len() < 2 {
+                head.extend_from_slice(&buf[..n.min(2)]);
+            }
+            hasher.update(&buf[..n]);
+            out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            got += n as u64;
+            if got - last > 256 * 1024 || got == total {
+                last = got;
+                let _ = app2.emit("app-update-progress", serde_json::json!({ "got": got, "total": total }));
+            }
+        }
+        out.flush().map_err(|e| e.to_string())?;
+        drop(out);
+        let hash: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        if hash != want || !head.starts_with(b"MZ") || got < 1024 * 1024 {
+            let _ = fs::remove_file(&newf);
+            return Err("o arquivo baixado não confere (download corrompido). Tente de novo.".into());
+        }
+        let _ = fs::remove_file(&oldf);
+        fs::rename(&exe, &oldf).map_err(|e| { let _ = fs::remove_file(&newf); format!("não consegui trocar o programa: {e}") })?;
+        if let Err(e) = fs::rename(&newf, &exe) {
+            let _ = fs::rename(&oldf, &exe);
+            return Err(format!("não consegui trocar o programa: {e}"));
+        }
+        let pid = std::process::id().to_string();
+        if let Err(e) = std::process::Command::new(&exe).args(["--updated", &pid]).spawn() {
+            let _ = fs::remove_file(&exe);
+            let _ = fs::rename(&oldf, &exe);
+            return Err(format!("não consegui reiniciar: {e}"));
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+fn app_version() -> String {
+    current_version()
+}
+
+/// Depois de uma atualização: espera o processo antigo fechar e apaga o EXE antigo.
+fn after_update() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--updated") {
+        if let Some(pid) = args.get(i + 1).filter(|p| p.chars().all(|c| c.is_ascii_digit())) {
+            for _ in 0..60 {
+                let out = hidden(std::process::Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])).output();
+                match out {
+                    Ok(o) if String::from_utf8_lossy(&o.stdout).contains(&format!("\"{pid}\"")) => std::thread::sleep(std::time::Duration::from_millis(250)),
+                    _ => break,
+                }
+            }
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = fs::remove_file(exe.with_extension("exe.old"));
+        let _ = fs::remove_file(exe.with_extension("exe.new"));
+    }
+}
+
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
     if !url.starts_with("https://deadbydaylight.wiki.gg/") {
@@ -432,6 +605,7 @@ fn open_url(url: String) -> Result<(), String> {
 }
 
 fn main() {
+    after_update();
     let mut builder = tauri::Builder::default();
     if std::env::var("DBDB_ALLOW_SECOND_INSTANCE").as_deref() != Ok("1") {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
@@ -470,7 +644,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_data, save_data, data_location, open_url, fetch_text, fetch_image, load_extra, save_extra, save_backup, reveal_backup, save_png, save_png_as, image_folder, reset_image_folder, save_profile_as, auto_backup, open_mini, update_mini, mini_data, mini_open, set_zoom, set_hotkey])
+        .invoke_handler(tauri::generate_handler![load_data, save_data, data_location, open_url, fetch_text, fetch_image, load_extra, save_extra, save_backup, reveal_backup, save_png, save_png_as, image_folder, reset_image_folder, save_profile_as, auto_backup, open_mini, update_mini, mini_data, mini_open, set_zoom, set_hotkey, app_update_check, app_update_install, app_version])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o DBD Builds");
 }

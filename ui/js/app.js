@@ -1249,6 +1249,8 @@ async function batchAction(k) {
 
 /* ───────────── configurações ───────────── */
 const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.2 4.6-1.9 1.1.2 2.2-1.6 1.6-2.2-.2-1.1 1.9h-2.3l-1.1-1.9-2.2.2-1.6-1.6.2-2.2-1.9-1.1v-2.3l1.9-1.1-.2-2.2 1.6-1.6 2.2.2 1.1-1.9h2.3l1.1 1.9 2.2-.2 1.6 1.6-.2 2.2 1.9 1.1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+let appVer = "";
+if (invoke) invoke("app_version").then((v) => { appVer = v; }).catch(() => {});
 const HOTKEYS = ["", "F6", "F7", "F8", "F9", "F10", "F11", "F12"];
 function applyCb() { document.documentElement.classList.toggle("cb", !!store.prefs.cb); }
 async function applyHotkey() {
@@ -1266,6 +1268,9 @@ function settingsBody() {
       <select class="field" id="set-hk">${HOTKEYS.map((k) => `<option value="${k}" ${k === hk ? "selected" : ""}>${k || "Desligada"}</option>`).join("")}</select></div>
     ${row("set-patch", pr.patchCheck !== false, "Avisar quando o jogo tiver novidades", "Confere uma vez por dia, sem baixar nem aplicar nada, e acende o ! no ícone de atualizar.")}
     ${row("set-bak", pr.autoBackup !== false, "Backup automático diário", "Guarda uma cópia de todos os perfis por dia em Documentos › DBD Builds › Automático (os 10 mais recentes).")}
+    ${row("set-appupd", pr.appUpdate !== false, "Avisar quando sair versão nova do programa", "Confere ao abrir e a cada hora. Nada é baixado sem você clicar em Baixar.")}
+    <div class="set-row"><span class="set-tx"><b>Versão do programa</b><small class="no-tr">${esc(appVer || "?")}</small></span>
+      <button class="btn" data-appupd>Procurar atualização agora</button></div>
     <div class="set-row"><span class="set-tx"><b>Tamanho da interface</b><small>Também nos botões − e + ao lado das bandeiras (Ctrl −, Ctrl +, Ctrl 0).</small></span>
       <span class="tb-zoom set-zoom"><button data-zoom="-1">−</button><button data-zoom="0" class="zv">${Math.round((pr.zoom || 1) * 100)}%</button><button data-zoom="1">+</button></span></div>
   </div>`;
@@ -1279,6 +1284,7 @@ async function settingChanged(t) {
   else if (t.id === "set-hk") { pr.hotkey = t.value; await applyHotkey(); toast(t.value ? `Tecla da mini janela: ${t.value}.` : "Tecla da mini janela desligada."); }
   else if (t.id === "set-patch") { pr.patchCheck = t.checked; if (!t.checked) { pr.updNotice = null; renderNav(); } }
   else if (t.id === "set-bak") pr.autoBackup = t.checked;
+  else if (t.id === "set-appupd") pr.appUpdate = t.checked;
   else return false;
   await saveStore();
   return true;
@@ -1323,6 +1329,64 @@ async function patchNotice() {
     const nu = store.prefs.updNotice;
     if (nu && (!prev || prev.n !== nu.n || prev.c !== nu.c)) toast(`Há dados novos do jogo: ${nu.n} novos e ${nu.c} com texto alterado. Clique em Atualizar dados do jogo (ícone com "!").`);
   } catch { /* sem internet: tenta de novo na próxima abertura */ }
+}
+
+/* ───────────── atualização do programa (GitHub Releases) ───────────── */
+let updSnooze = null; // versão adiada com "Agora não" (vale até fechar o programa)
+let updOpen = false;
+async function checkAppUpdate(manual) {
+  if (!invoke || updOpen) return;
+  if (!manual && (store.prefs.appUpdate === false || document.querySelector(".tour"))) return;
+  let r;
+  try { r = await invoke("app_update_check"); }
+  catch (e) { if (manual) toast("Não consegui procurar atualização: " + e); return; }
+  if (!r.newer) { if (manual) toast(`Você já está na versão mais nova (${r.current}).`); return; }
+  if (!manual && updSnooze === r.latest) return;
+  updOpen = true;
+  const notes = String(r.notes || "").trim();
+  const mb = r.size ? ` (${(r.size / 1048576).toFixed(1).replace(".", ",")} MB)` : "";
+  const go = await modal({
+    title: "Nova versão do DBD Builds", w: 540, help: "appupdate",
+    body: `<p class="dlg-text upd-lead">A versão ${esc(r.latest)} está disponível${mb}. Você está usando a ${esc(r.current)}.</p>`
+      + (notes ? `<div class="upd-notes no-tr">${esc(notes.slice(0, 1500)).replace(/\n/g, "<br>")}</div>` : "")
+      + `<p class="dlg-text">Clique em <b>Baixar</b>: o programa baixa a versão nova, troca o arquivo e reinicia sozinho. Seus perfis continuam onde estão.</p>`,
+    actions: [
+      { label: "Agora não", cls: "ghost", value: () => null },
+      { label: "Baixar", cls: "primary", def: true, value: () => "go" },
+    ],
+  });
+  if (go !== "go") { updSnooze = r.latest; updOpen = false; return; }
+  if (!(await confirmLeave())) { updOpen = false; return; }
+  await installAppUpdate(r);
+  updOpen = false;
+}
+async function installAppUpdate(r) {
+  const layer = $("#layer");
+  const veil = document.createElement("div");
+  veil.className = "veil";
+  const m = document.createElement("div");
+  m.className = "modal upd-modal";
+  m.style.setProperty("--w", "460px");
+  m.innerHTML = `<div class="modal-head"><h3>Atualizando o DBD Builds</h3></div><div class="modal-body">
+    <p class="dlg-text upd-msg">Baixando a versão ${esc(r.latest)}…</p>
+    <div class="upd-bar"><i></i></div><p class="upd-num no-tr">0%</p></div>`;
+  layer.append(veil, m);
+  const bar = m.querySelector(".upd-bar i"), num = m.querySelector(".upd-num");
+  const un = await tauri.event.listen("app-update-progress", (e) => {
+    const { got, total } = e.payload || {};
+    const p = total ? Math.min(100, Math.round((got / total) * 100)) : 0;
+    bar.style.width = p + "%";
+    num.textContent = total ? `${p}% · ${(got / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB` : `${(got / 1048576).toFixed(1)} MB`;
+    if (p >= 100) m.querySelector(".upd-msg").textContent = tr("Conferindo e reiniciando…");
+  });
+  try {
+    await saveStore();
+    await invoke("app_update_install"); // em caso de sucesso o programa fecha e abre a versão nova
+  } catch (e) {
+    un();
+    veil.remove(); m.remove();
+    await modal({ title: "A atualização não deu certo", body: `<p class="dlg-text">${esc(String(e))}</p><p class="dlg-text">Nada foi alterado: você continua na versão atual.</p>`, actions: [{ label: "Fechar", cls: "primary", def: true, value: () => null }] });
+  }
 }
 
 const TOURICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20.6 11.4-2.9 6.3-6.3 2.9 2.9-6.3z" fill="currentColor"/><circle cx="16" cy="16" r="1.4" fill="#141417"/><path d="M16 2.5v3M16 26.5v3M2.5 16h3M26.5 16h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
@@ -2110,6 +2174,7 @@ document.addEventListener("click", async (ev) => {
   if (ss) { ui.status = ss.dataset.status || null; renderInventory(); $("#inv .inv-list").scrollTop = 0; return; }
   const zb = t.closest("[data-zoom]");
   if (zb) return stepZoom(+zb.dataset.zoom);
+  if (t.closest("[data-appupd]")) return checkAppUpdate(true);
   const tg2 = t.closest("[data-tag]");
   if (tg2) { ui.tag = ui.tag === tg2.dataset.tag ? null : tg2.dataset.tag; renderInventory(); $("#inv .inv-list").scrollTop = 0; return; }
   const lk = t.closest("[data-lock]");
@@ -2341,3 +2406,5 @@ applyCb();
 applyHotkey();
 autoBackup();
 setTimeout(patchNotice, 4000);
+setTimeout(() => checkAppUpdate(false), 6000);
+setInterval(() => checkAppUpdate(false), 60 * 60 * 1000);

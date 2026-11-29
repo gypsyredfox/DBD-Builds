@@ -683,3 +683,10 @@ label.set-row:hover { background: rgba(255, 255, 255, .04); }
 .slot .x { top: 2px; right: 2px; width: 18px; height: 18px; }
 .slot .lk { top: 2px; left: 2px; width: 18px; height: 18px; }
 .slot-cap { margin-top: 7px; }
+
+/* ───────────── atualização do programa ───────────── */
+.upd-notes { max-height: 180px; overflow: auto; margin: 0 0 12px; padding: 10px 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--seam); color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.upd-bar { height: 10px; background: var(--well); box-shadow: inset 0 0 0 1px var(--seam-2); overflow: hidden; }
+.upd-bar i { display: block; height: 100%; width: 0; background: var(--oxide); transition: width .2s linear; }
+.upd-num { margin: 8px 0 0; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.set-row [data-appupd] { margin-left: auto; white-space: nowrap; }

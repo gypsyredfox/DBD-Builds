@@ -74,6 +74,11 @@ const D = {
   "Como funciona o perfil da build": "How the build profile works", "Ajuda: como funciona": "Help: how it works", "Tour pelo programa": "Program tour", "A soma de bônus em % usa os números lidos do texto oficial em inglês.": "The % bonus sum uses the numbers read from the official English text.", "Entendi": "Got it",
   "Configurações": "Settings", "Cores para daltonismo": "Colour-blind colours", "Tecla da mini janela": "Mini window key", "Desligada": "Off",
   "Avisar quando o jogo tiver novidades": "Notify when the game has news", "Backup automático diário": "Daily automatic backup", "Tamanho da interface": "Interface size",
+  "Avisar quando sair versão nova do programa": "Notify when a new program version is out", "Confere ao abrir e a cada hora. Nada é baixado sem você clicar em Baixar.": "Checks on start and every hour. Nothing is downloaded until you click Download.",
+  "Versão do programa": "Program version", "Procurar atualização agora": "Check for updates now", "Nova versão do DBD Builds": "New DBD Builds version",
+  "Clique em": "Click", ": o programa baixa a versão nova, troca o arquivo e reinicia sozinho. Seus perfis continuam onde estão.": ": the program downloads the new version, swaps the file and restarts by itself. Your profiles stay where they are.",
+  "Agora não": "Not now", "Baixar": "Download", "Atualizando o DBD Builds": "Updating DBD Builds", "Conferindo e reiniciando…": "Checking and restarting…",
+  "A atualização não deu certo": "The update failed", "Nada foi alterado: você continua na versão atual.": "Nothing was changed: you stay on the current version.",
   "Troca o verde e o vermelho dos bônus por azul e laranja e acrescenta ▲ ▼ ao lado dos números (no programa, na imagem e na mini janela).": "Swaps the green and red of bonuses for blue and orange and adds ▲ ▼ next to the numbers (in the program, the image and the mini window).",
   "Mostra ou esconde a mini janela mesmo com o jogo em foco. Se ela nunca foi aberta, abre com a build aberta (ou o primeiro perfil fixado).": "Shows or hides the mini window even with the game focused. If it was never opened, it opens with the open build (or the first pinned profile).",
   "Confere uma vez por dia, sem baixar nem aplicar nada, e acende o ! no ícone de atualizar.": "Checks once a day, without downloading or applying anything, and lights the ! on the update icon.",
@@ -187,6 +192,10 @@ const TAG = Object.fromEntries(Object.entries(D).filter(([k]) => ["Gerador", "At
 const LBL = { cargas: "charges", rende: "yields", ou: "or", uso: "use", aura: "aura", "névoa": "fog" };
 
 export const EN_RULES = [
+  [/^Não consegui procurar atualização: (.+)$/, "Couldn't check for updates: $1"],
+  [/^Você já está na versão mais nova \((.+)\)\.$/, "You already have the newest version ($1)."],
+  [/^Baixando a versão (\S+)…$/, "Downloading version $1…"],
+  [/^A versão (\S+) está disponível( \([\d,]+ MB\))?\. Você está usando a (\S+)\.$/, (m, a, mb, b) => `Version ${a} is available${mb || ""}. You are using ${b}.`],
   [/^Não consegui abrir a mini janela: (.+)$/, "Couldn't open the mini window: $1"],
   [/^Zoom limitado a (\d+) % para a janela caber na tela\.$/, "Zoom capped at $1% so the window fits the screen."],
   [/^Há dados novos do jogo: (\d+) novos e (\d+) com texto alterado\. Clique em Atualizar dados do jogo \(ícone com "!"\)\.$/, "There is new game data: $1 new and $2 with changed text. Click Update game data (icon with \"!\")."],

@@ -1,8 +1,8 @@
-"""Build the game-style UI assets: copies the official UI icons (wiki extracts in
-data/ui-raw) to ui/img/ui/ as WebP, and renders the textures the theme uses
-(fog background, grunge overlay, red brush stroke, rough panel mask).
+"""Gera os recursos visuais no estilo do jogo: copia os ícones oficiais da interface
+(extraídos da wiki em data/ui-raw) para ui/img/ui/ como WebP e renderiza as texturas
+do tema (fundo de névoa, camada de sujeira, pincelada vermelha, máscara de painel rasgado).
 
-Usage: python tools/uitex.py "<root>"
+Uso: python tools/uitex.py "<raiz>"
 """
 import sys
 from pathlib import Path
@@ -17,7 +17,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 RNG = np.random.default_rng(11)
 
 ICONS = {
-    # navigation and slots
+    # navegação e slots
     "logo": "IconHelp_DBDlogo.png", "survivor": "IconHelpLoading_survivor.png", "killer": "IconHelpLoading_killer.png",
     "perks": "IconHelp_perks.png", "items": "IconHelp_items.png", "addons": "IconHelp_addons.png",
     "offerings": "IconHelp_offerings.png", "loadout": "IconHelp_loadout.png", "info": "IconHelpLoading_info.png",
@@ -42,7 +42,7 @@ for key, fname in ICONS.items():
     if max(im.size) > 256:
         im.thumbnail((256, 256), Image.LANCZOS)
     im.save(OUT / f"{key}.webp", "WEBP", lossless=True, method=6)
-print("icons", len(ICONS))
+print("ícones", len(ICONS))
 
 
 def noise(w, h, scale, octaves=5, tile=False):
@@ -69,7 +69,7 @@ def save(arr, name, mode="RGB", **kw):
     Image.fromarray((np.clip(arr, 0, 1) * 255).astype(np.uint8), mode).save(OUT / name, **kw)
 
 
-# 1. app background: near-black with drifting fog and a faint cold key light top-left
+# 1. fundo do programa: quase preto, névoa à deriva e uma luz fria fraca no canto superior esquerdo
 W, H = 1920, 1080
 y, x = np.mgrid[0:H, 0:W].astype(np.float32)
 base = np.full((H, W, 3), (9, 9, 11), np.float32) / 255
@@ -83,7 +83,7 @@ base *= (1 - (1 - np.clip(1 - np.sqrt(((x - W / 2) / (W * .75)) ** 2 + ((y - H /
 base += RNG.standard_normal((H, W, 1)).astype(np.float32) * .012
 save(base, "bg-fog.webp", "RGB", quality=86, method=6)
 
-# 2. tileable grunge overlay (white specks and scratches on transparent)
+# 2. camada de sujeira repetível (pontinhos e riscos brancos sobre transparente)
 T = 512
 g = noise(T, T, 6, 6, tile=True)
 specks = (RNG.random((T, T)) > .9965).astype(np.float32)
@@ -92,7 +92,7 @@ alpha = np.clip((g - .62) * 2, 0, 1) * .045 + specks * .3
 rgba = np.dstack([np.ones((T, T, 3), np.float32), alpha])
 save(rgba, "grunge.webp", "RGBA", lossless=True, method=6)
 
-# 3. red brush stroke (active tab / title underline): rough ends, streaky body
+# 3. pincelada vermelha (aba ativa / sublinhado de título): pontas ásperas, corpo riscado
 BW, BH = 640, 96
 yy, xx = np.mgrid[0:BH, 0:BW].astype(np.float32)
 streak = noise(BW, BH, 2, 4)
@@ -106,7 +106,7 @@ col = np.array((168, 18, 22), np.float32) / 255
 rgb = col * (.75 + .5 * streak[..., None])
 save(np.dstack([rgb, np.clip((shape - .22) * 3.2, 0, 1)]), "brush-red.webp", "RGBA", lossless=True, method=6)
 
-# 4. rough panel mask (torn edges), white = visible
+# 4. máscara de painel áspero (bordas rasgadas), branco = visível
 PW, PH = 800, 800
 yy, xx = np.mgrid[0:PH, 0:PW].astype(np.float32)
 d = np.minimum(np.minimum(xx, PW - 1 - xx), np.minimum(yy, PH - 1 - yy))
@@ -114,10 +114,10 @@ rough = noise(PW, PH, 30, 3)
 m = np.clip((d - 3 - rough * 14) / 4, 0, 1)
 m *= .96 + .04 * noise(PW, PH, 8, 4)
 save(np.dstack([np.ones((PH, PW, 3), np.float32), m]), "panel-mask.webp", "RGBA", lossless=True, method=6)
-print("textures ok")
+print("texturas ok")
 
-# 5. torn panel frame for border-image (9-slice, 'fill'): rough translucent
-#    edge on the outer band, flat fill inside, so text is never masked
+# 5. moldura de painel rasgado para border-image (9-slice, 'fill'): borda áspera
+#    translúcida na faixa externa, preenchimento liso dentro, para o texto nunca ser mascarado
 F, B = 192, 28
 yy, xx = np.mgrid[0:F, 0:F].astype(np.float32)
 d = np.minimum(np.minimum(xx, F - 1 - xx), np.minimum(yy, F - 1 - yy))
@@ -125,7 +125,7 @@ rough = noise(F, F, 24, 3, tile=True)
 edge = np.clip((d - 2 - rough * 12) / 3, 0, 1)
 fill = np.array((13, 13, 15), np.float32) / 255
 a = edge * .9
-rim = np.clip(1 - np.abs(d - 2 - rough * 12) / 1.5, 0, 1) * .10   # faint light rim on the torn edge
+rim = np.clip(1 - np.abs(d - 2 - rough * 12) / 1.5, 0, 1) * .10   # contorno de luz fraco na borda rasgada
 rgb = fill + rim[..., None]
 save(np.dstack([np.clip(rgb, 0, 1), a]), "panel-frame.webp", "RGBA", lossless=True, method=6)
 print("frame ok")

@@ -11,7 +11,7 @@ const DICT = new Map(Object.entries(EN_DICT));
 const SKIP = ".desc, textarea, input, select option.user, .lbl, .pcard-name, .pnote, .no-tr, .slot-cap, .o-name b, .kcard b, .piece h6 > :not(.k), .shr b, #bname, .dlg-text b.user, .exp-img, kbd, .pp, .tile";
 const PT_HINT = /[ãõçáéíóúâêôà]|\b(de|do|da|dos|das|para|com|não|que|uma|em|no|na|por|seu|sua|mais|cada|sem|todos|todas|já|só|ou|perfil|perfis|salvar|voltar|editar|nome|nada|abrir|copiar|fechar|cancelar|novo|nova|ainda|tenho|minhas|vazio|igual|contra|ordem|cargas|usos|rende|sozinho|gerador)\b/i;
 export const missing = new Set();
-export const untranslated = new Set(); // every text without a dictionary entry (for review)
+export const untranslated = new Set(); // todo texto sem entrada no dicionário (para revisão)
 
 function trCore(k) {
   if (DICT.has(k)) return DICT.get(k);
@@ -21,7 +21,7 @@ function trCore(k) {
     const out = typeof rep === "function" ? rep(...m) : k.replace(re, rep);
     if (out != null) return out;
   }
-  // phrase-level fallback for composed texts (tooltips)
+  // alternativa por frase para textos compostos (dicas)
   let v = k, hit = false;
   for (const [a, b] of EN_PHRASES) if (v.includes(a)) { v = v.split(a).join(b); hit = true; }
   return hit ? v : null;
@@ -38,7 +38,7 @@ export function tr(s) {
     if (PT_HINT.test(k)) missing.add(k);
     if (/[A-Za-zÀ-ú]{2}/.test(k)) untranslated.add(k);
   }
-  // decimal comma -> point in English ("58,1 s" -> "58.1 s", "+87,25 %" -> "+87.25%")
+  // vírgula decimal -> ponto no inglês ("58,1 s" -> "58.1 s", "+87,25 %" -> "+87.25%")
   v = v.replace(/(\d),(\d)/g, "$1.$2").replace(/(\d) %/g, "$1%");
   const lead = str.match(/^\s*/)[0], trail = str.match(/\s*$/)[0];
   return lead + v + trail;

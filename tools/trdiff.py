@@ -22,6 +22,6 @@ cb = re.findall(r'\{#([0-9a-f]{6})\}', d)
 if ca != cb:
     for i, (x, y) in enumerate(zip(ca, cb)):
         if x != y:
-            print('colour diverges at', i, x, y)
+            print('cor diverge em', i, x, y)
             break
     print(len(ca), len(cb))

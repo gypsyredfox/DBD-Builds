@@ -1,14 +1,14 @@
-"""Translation workflow for the descriptions (English wiki text -> natural pt-BR).
+"""Fluxo de tradução das descrições (texto em inglês da wiki -> pt-BR natural).
 
-  python tools/tr.py <root> split      -> data/tr/in_NNN.txt (only texts not yet translated)
-  python tools/tr.py <root> apply      -> reads data/tr/out_NNN.txt, validates, merges into data/tr/pt.json
-  python tools/tr.py <root> status
+  python tools/tr.py <raiz> split      -> data/tr/in_NNN.txt (só textos ainda não traduzidos)
+  python tools/tr.py <raiz> apply      -> lê data/tr/out_NNN.txt, valida e junta em data/tr/pt.json
+  python tools/tr.py <raiz> status
 
-Chunk format (in and out are the same):
+Formato dos blocos (entrada e saída são iguais):
   @@<id>
   <compact html: color spans become {#rrggbb}…{/}>
-A translation is accepted only if it keeps the same numbers, the same colour
-markers and the same list structure as the English original.
+Uma tradução só é aceita se mantiver os mesmos números, as mesmas marcações
+de cor e a mesma estrutura de lista do original em inglês.
 """
 import hashlib
 import json
@@ -90,7 +90,7 @@ if CMD == "split":
     if buf:
         (TR / f"in_{n:03d}.txt").write_text("".join(buf), encoding="utf-8")
         n += 1
-    print(f"{len(todo)} texts to translate in {n} chunks; {len(pt)} already done")
+    print(f"{len(todo)} textos para traduzir em {n} blocos; {len(pt)} já feitos")
 
 elif CMD == "apply":
     src = texts()
@@ -108,10 +108,10 @@ elif CMD == "apply":
             pt[k] = expand(tr_c)
             ok += 1
     PT.write_text(json.dumps(pt, ensure_ascii=False, indent=0), encoding="utf-8")
-    print(f"accepted {ok}; total translated {len(pt)}/{len(src)}")
+    print(f"aceitos {ok}; total traduzido {len(pt)}/{len(src)}")
     for b in bad:
-        print("  REJECTED", b)
+        print("  REJEITADO", b)
 
 elif CMD == "status":
     src = texts()
-    print(f"translated {sum(1 for k in src if k in pt)}/{len(src)}")
+    print(f"traduzidos {sum(1 for k in src if k in pt)}/{len(src)}")

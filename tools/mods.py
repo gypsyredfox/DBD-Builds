@@ -1,14 +1,14 @@
-"""Extract numeric percentage modifiers from each description so the app can
-combine them with Dead by Daylight's stacking rules.
+"""Extrai de cada descrição os modificadores numéricos em %, para o programa
+combiná-los com as regras de acúmulo do Dead by Daylight.
 
-Each entry gets `mods`: [{stat, label, v: [values per tier or one], text}]
-  stat  = normalized key ("repair speed", "haste", ...)
-  label = readable name (English, as written on the wiki)
-  v     = signed fractions (+0.5 = +50 %, -0.25 = -25 %); perks with
-          X/Y/Z values keep all three tiers
-  text  = the full sentence, shown as the condition/context
-Sentences with a % that do not match a summable pattern are kept in
-`notes` (shown in the summary as "other effects", never summed).
+Cada entrada ganha `mods`: [{stat, label, v: [valores por tier ou um], text}]
+  stat  = chave normalizada ("repair speed", "haste", ...)
+  label = nome legível (em inglês, como está na wiki)
+  v     = frações com sinal (+0.5 = +50 %, -0.25 = -25 %); perks com
+          valores X/Y/Z guardam os três tiers
+  text  = a frase inteira, mostrada como condição/contexto
+Frases com % que não casam com um padrão somável ficam em `notes`
+(mostradas no resumo como "outros efeitos", nunca somadas).
 """
 import json
 import re
@@ -25,14 +25,14 @@ INC = r"(?:increases?|increased|boosts?|raises?|has an increased|have an increas
 DEC = r"(?:reduces?|reduced|decreases?|decreased|lowers?|has a reduced|have a reduced)"
 
 PATTERNS = [
-    # Increases/Reduces [your|the] <stat> by N %
+    # Increases/Reduces [your|the] <stat> by N % (aumenta/reduz <stat> em N %)
     (re.compile(rf"\b(?P<verb>{INC}|{DEC})\s+(?:the\s+|your\s+|its\s+|their\s+)?(?P<stat>[A-Za-z' -]{{3,60}}?)\s+by\s+(?:a\s+)?(?:stack-able\s+)?{TIERS}", re.I), None),
-    # Increased/Reduced <stat> of N %  (item descriptions)
+    # Increased/Reduced <stat> of N %  (descrições de itens)
     (re.compile(rf"\b(?P<verb>{INC}|{DEC})\s+(?:the\s+)?(?P<stat>[A-Za-z' -]{{3,60}}?)\s+of\s+{TIERS}", re.I), None),
     # Grants/Gain a N % Haste ; Inflicts/Suffer a N % Hindered
     (re.compile(rf"\b(?:grants?|gain|gains|receive|benefit from)\s+(?:a\s+|an\s+)?(?:stack-able\s+)?{TIERS}\s+(?P<stat>Haste|Hindered)", re.I), "self"),
     (re.compile(rf"\b(?:inflicts?|suffer(?:s)? from|applies?)\s+(?:a\s+|an\s+)?{TIERS}\s+(?P<stat>Hindered|Haste)", re.I), "other"),
-    # you repair/heal N % faster|slower
+    # you repair/heal N % faster|slower (repara/cura N % mais rápido|devagar)
     (re.compile(rf"\byou\s+(?P<stat>repair|heal|vault|cleanse|bless|sabotage|unhook|open)\w*\s+{TIERS}\s+(?P<dir>faster|slower)", re.I), "faster"),
 ]
 
@@ -76,7 +76,7 @@ def sentences(text):
     return [p.strip() for p in parts if p.strip()]
 
 
-# "Increases the Action speeds for the following interactions by X %:" followed by a list
+# "Increases the Action speeds for the following interactions by X %:" seguido de uma lista
 LIST_KEYS = [
     (r"bless", "blessing speed"), (r"cleans", "cleansing speed"), (r"heal", "healing speed"),
     (r"exit gate", "exit gate opening speed"), (r"repair", "repair speed"), (r"sabotag", "sabotage speed"),
@@ -88,9 +88,9 @@ LIST_KEYS = [
 
 
 def expand_following(mod, after):
-    """Turn a 'following interactions' modifier into one modifier per listed action."""
+    """Transforma um modificador de 'following interactions' em um modificador por ação listada."""
     out = []
-    # the first list item can sit in the same sentence, right after "… by X %:"
+    # o primeiro item da lista pode estar na mesma frase, logo depois de "… by X %:"
     tail = mod["text"].rsplit(":", 1)[1].strip() if ":" in mod["text"] else ""
     first = [tail] if tail and "%" not in tail else []
     for s in first + after:
@@ -104,7 +104,7 @@ def expand_following(mod, after):
 
 def extract(desc_html):
     soup = BeautifulSoup(desc_html, "html.parser")
-    # list items are their own sentences; keep their lead-in paragraph as context
+    # itens de lista são frases próprias; o parágrafo de abertura fica como contexto
     for li in soup.find_all("li"):
         li.insert_before(" ")
         li.append(". ")
@@ -129,12 +129,12 @@ def extract(desc_html):
                     if mode == "other":
                         stat = stat + " (on the other side)"
                     sign = -1 if stat_raw.lower() == "hindered" and mode == "self" else 1
-                    sign = 1  # strength of the effect is a positive magnitude
+                    sign = 1  # a força do efeito é uma magnitude positiva
                 else:
                     stat = norm_stat(stat_raw)
                     verb = m.group("verb").lower()
                     sign = -1 if re.match(DEC, verb, re.I) else 1
-                # an explicit sign in the number wins over the verb ("Reduces ... by -25 %")
+                # um sinal explícito no número vale mais que o verbo ("Reduces ... by -25 %")
                 out = []
                 for v in vals:
                     mag = abs(v) / 100.0
@@ -154,7 +154,7 @@ def extract(desc_html):
                 found = True
         if not found:
             notes.append(s)
-    # merge duplicates of the same stat inside one entry (same sentence counted twice)
+    # junta repetições do mesmo stat numa entrada (a mesma frase contada duas vezes)
     seen, uniq = set(), []
     for m in mods:
         k = (m["stat"], tuple(m["v"]), m["text"])

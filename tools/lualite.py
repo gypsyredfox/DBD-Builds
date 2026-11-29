@@ -1,7 +1,7 @@
-"""Tiny reader for the literal tables in the wiki's Module:Datatable/Loadout.
+"""Leitor mínimo das tabelas literais do Module:Datatable/Loadout da wiki.
 
-Only handles what those tables use: strings, numbers, booleans, nested {...}
-lists/maps, and skips anything else (function calls, identifiers) as None.
+Só trata o que essas tabelas usam: textos, números, booleanos, listas/mapas
+{...} aninhados; o resto (chamadas de função, identificadores) vira None.
 """
 import re
 
@@ -51,13 +51,13 @@ class Parser:
                 return True
             if v == "false":
                 return False
-            # identifiers / calls possibly followed by .. concatenations: skip expression
+            # identificadores / chamadas talvez seguidos de concatenação ..: pula a expressão
             while self.peek()[1] not in (",", ";", "}", None):
                 self.next()
             return None
         if v == "{":
             return self.table()
-        # unknown: skip to separator
+        # desconhecido: pula até o separador
         while self.peek()[1] not in (",", ";", "}", None):
             self.next()
         return None
@@ -86,7 +86,7 @@ class Parser:
                 obj[v] = self.value()
             else:
                 val = self.value()
-                # swallow string concatenation leftovers
+                # descarta sobras de concatenação de texto
                 while self.peek()[1] not in (",", ";", "}", None):
                     self.next()
                 arr.append(val)
@@ -98,7 +98,7 @@ class Parser:
 
 
 def read_table(src, name):
-    """Return the table assigned to `p.<name> = {` (or `local <name> = {`)."""
+    """Devolve a tabela atribuída a `p.<nome> = {` (ou `local <nome> = {`)."""
     m = re.search(r"(?:^|\n)(?:p\.|local\s+)?" + re.escape(name) + r"\s*=\s*\{", src)
     if not m:
         raise KeyError(name)

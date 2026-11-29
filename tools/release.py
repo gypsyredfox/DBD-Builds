@@ -1,20 +1,21 @@
-"""Publishes a new DBD Builds version as a GitHub release (the in-app updater picks it up).
+"""Publica uma versão nova do DBD Builds como release do GitHub (o atualizador do programa a encontra).
 
-  python tools/release.py 1.2.0 "what changed"
-  python tools/release.py 1.2.0 --notes-file notes.txt
-  add --dry-run to build and check only (nothing is pushed)
+  python tools/release.py 1.2.0 "o que mudou"
+  python tools/release.py 1.2.0 --notes-file notas.md
+  acrescente --dry-run para só compilar e conferir (nada é enviado)
 
-The notes are shown in the app's mandatory update window ("What's new"). Format:
-Portuguese first, then an optional line "---en---" and the English part; lines
-starting with "- " become list items, "**text**" is bold, "# title" a subheading.
+As notas aparecem na janela obrigatória de atualização ("O que mudou"). Formato:
+português primeiro, depois uma linha opcional "---en---" e a parte em inglês;
+linhas começando com "- " viram itens de lista, "**texto**" fica em negrito e
+"# título" vira subtítulo.
 
-Reads .env (git-ignored, see .env.example): GH_PUBLISH_ACCOUNT, GH_DEFAULT_ACCOUNT,
-GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, BUILD_DIR, PERSONAL_WORDS and optionally COPY_EXE_TO.
+Lê o .env (ignorado pelo Git, veja .env.example): GH_PUBLISH_ACCOUNT, GH_DEFAULT_ACCOUNT,
+GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, BUILD_DIR, PERSONAL_WORDS e, opcional, COPY_EXE_TO.
 
-Steps: version in Cargo.toml and tauri.conf.json -> mirror the sources to BUILD_DIR
-(Tauri embeds the project path in the EXE) -> cargo build --release there with
---remap-path-prefix -> scan the EXE for PERSONAL_WORDS (stops if any) -> EXE and
-.sha256 in target/dist -> commit (hooks scan it again), tag, push, gh release.
+Passos: versão no Cargo.toml e no tauri.conf.json -> copia o código para BUILD_DIR
+(o Tauri grava o caminho do projeto no EXE) -> cargo build --release lá, com
+--remap-path-prefix -> procura PERSONAL_WORDS no EXE (para se achar) -> EXE e
+.sha256 em target/dist -> commit (os hooks conferem de novo), tag, push e release.
 """
 import hashlib
 import json
@@ -38,7 +39,7 @@ def run(cmd, cwd=ROOT, env=None, check=True):
     print("$", " ".join(cmd))
     r = subprocess.run(cmd, cwd=cwd, env=env)
     if check and r.returncode:
-        sys.exit(f"failed ({r.returncode}): {cmd[0]} {cmd[1] if len(cmd) > 1 else ''}")
+        sys.exit(f"falhou ({r.returncode}): {cmd[0]} {cmd[1] if len(cmd) > 1 else ''}")
     return r.returncode
 
 
@@ -78,20 +79,20 @@ def main():
         rest = [x for x in a[1:] if not x.startswith("--")]
         notes = rest[0] if rest else ""
     if not notes.strip():
-        sys.exit("write what changed: the notes are shown to every user in the update window")
+        sys.exit("escreva o que mudou: as notas aparecem para todo mundo na janela de atualização")
     env_file = load_env()
     need = ["GH_PUBLISH_ACCOUNT", "GH_DEFAULT_ACCOUNT", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "BUILD_DIR", "PERSONAL_WORDS"]
     miss = [k for k in need if not env_file.get(k)]
     if miss:
-        sys.exit("missing in .env: " + ", ".join(miss))
+        sys.exit("faltando no .env: " + ", ".join(miss))
     ws = words(env_file)
     if scan(notes.encode("utf-8"), ws):
-        sys.exit("the release notes contain personal data")
+        sys.exit("as notas da versão têm dado pessoal")
 
     set_version(ver)
     build = Path(env_file["BUILD_DIR"])
     home = str(Path.home())
-    # rustc uses the last prefix that matches: general first, specific last
+    # o rustc usa o último prefixo que casa: do mais geral para o mais específico
     flags = [f"--remap-path-prefix={home}=C:\\home", f"--remap-path-prefix={home}\\.cargo=C:\\cargo",
              f"--remap-path-prefix={home}\\.rustup=C:\\rustup", f"--remap-path-prefix={build}=C:\\src"]
     sync_build_dir(build)
@@ -101,8 +102,8 @@ def main():
     exe = build / "target" / "release" / "dbd-builds.exe"
     data = exe.read_bytes()
     if scan(data, ws):
-        sys.exit("the EXE contains personal data; nothing was published")
-    print("EXE clean:", len(data), "bytes")
+        sys.exit("o EXE tem dado pessoal; nada foi publicado")
+    print("EXE limpo:", len(data), "bytes")
 
     dist = ROOT / "target" / "dist"
     dist.mkdir(parents=True, exist_ok=True)
@@ -113,11 +114,11 @@ def main():
     if env_file.get("COPY_EXE_TO"):
         try:
             shutil.copy2(exe, env_file["COPY_EXE_TO"])
-            print("copied to COPY_EXE_TO")
+            print("copiado para COPY_EXE_TO")
         except OSError as e:
-            print("WARNING: could not copy to COPY_EXE_TO (program open?):", e)
+            print("AVISO: não copiei para COPY_EXE_TO (programa aberto?):", e)
     if dry:
-        print("--dry-run: stopped before GitHub")
+        print("--dry-run: parei antes do GitHub")
         return
 
     run(["git", "config", "user.name", env_file["GIT_AUTHOR_NAME"]])
@@ -134,7 +135,7 @@ def main():
              "-R", f"{pub}/DBD-Builds", "--title", f"DBD Builds {ver}", "--notes", notes, "--latest"])
     finally:
         run(["gh", "auth", "switch", "-h", "github.com", "-u", env_file["GH_DEFAULT_ACCOUNT"]], check=False)
-    print(f"published: https://github.com/{pub}/DBD-Builds/releases/tag/v{ver}")
+    print(f"publicado: https://github.com/{pub}/DBD-Builds/releases/tag/v{ver}")
 
 
 if __name__ == "__main__":

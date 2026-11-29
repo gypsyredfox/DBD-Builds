@@ -7,7 +7,7 @@ const n1 = (v) => (Math.round(v * 10) / 10).toFixed(1).replace(".", ",");
 
 /* ───────────── 1. bônus em tempo real ───────────── */
 // tempos base do jogo (Dead by Daylight Wiki: Generators 90 cargas a 1/s, Health
-// States cura 16 cargas, Totems 14 s, Exit Gates 20 s, Chests 8 s, Sabotage 3 s)
+// States: cura 16 cargas, Totems 14 s, Exit Gates 20 s, Chests 8 s, Sabotage 3 s)
 const BASE_TIME = {
   "repair speed": ["gerador sozinho", 90],
   "healing speed": ["curar alguém", 16],
@@ -131,7 +131,7 @@ export function fillText(desc, tun) {
   return h.trim();
 }
 const normName = (s) => String(s || "").replace(/^The /, "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-// wiki file names for an API image path (the wiki drops the "T_UI_" prefix of newer portraits)
+// nomes de arquivo da wiki para um caminho de imagem da API (a wiki tira o prefixo "T_UI_" dos retratos novos)
 const filesOf = (img) => {
   let b = String(img || "").split("/").pop();
   if (!b) return [];
@@ -155,7 +155,7 @@ export async function checkUpdate({ known, DBD, fetchText, fetchImage, progress,
   const extra = { date: new Date().toISOString().slice(0, 10), perks: [], items: [], addons: [], offerings: [], killers: [], changed: {}, translations: (prev && prev.translations) || {} };
   const report = { novos: [], alterados: [] };
   const icon = async (img, fallback) => {
-    for (const f of filesOf(img)) { try { return await fetchImage(WIKI_IMG + encodeURIComponent(f)); } catch { /* try next name */ } }
+    for (const f of filesOf(img)) { try { return await fetchImage(WIKI_IMG + encodeURIComponent(f)); } catch { /* tenta o próximo nome */ } }
     return fallback;
   };
 

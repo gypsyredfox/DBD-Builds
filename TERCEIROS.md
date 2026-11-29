@@ -1,11 +1,11 @@
-# Third-party assets
+# Recursos de terceiros
 
-Fonts in `ui/fonts/` are redistributed under the SIL Open Font License 1.1 (https://openfontlicense.org):
+As fontes em `ui/fonts/` são redistribuídas sob a SIL Open Font License 1.1 (https://openfontlicense.org):
 
-| File | Font | Source |
-|------|------|--------|
+| Arquivo | Fonte | Origem |
+|---------|-------|--------|
 | `fraunces-latin-opsz-normal.woff2` | Fraunces | https://github.com/undercasetype/Fraunces |
 | `geist-latin-wght-normal.woff2`, `geist-mono-latin-wght-normal.woff2` | Geist, Geist Mono | https://github.com/vercel/geist-font |
 | `roboto-latin-wght.woff2`, `roboto-condensed-latin-wght.woff2` | Roboto, Roboto Condensed | https://github.com/googlefonts/roboto-3-classic, https://github.com/googlefonts/RobotoCondensed |
 
-Game names, texts and images are property of Behaviour Interactive Inc. and are not included in this repository.
+Nomes, textos e imagens do jogo pertencem à Behaviour Interactive Inc. e não estão incluídos neste repositório.

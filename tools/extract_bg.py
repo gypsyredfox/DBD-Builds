@@ -1,4 +1,4 @@
-"""Extract rarity background images embedded as base64 in the wiki's Base64Files.css."""
+"""Extrai as imagens de fundo de raridade embutidas em base64 no Base64Files.css da wiki."""
 import base64
 import re
 import sys

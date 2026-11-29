@@ -48,7 +48,7 @@ async function setLang(l) {
   saveStore();
   document.documentElement.lang = l === "en" ? "en" : "pt-BR";
   swapTexts();
-  // the page was built in pt-BR: rebuild it so every text is rendered fresh, then translate
+  // a página foi montada em pt-BR: remonta para todo texto sair novo e então traduz
   document.querySelectorAll("#layer > *").forEach((x) => x.remove());
   renderLang();
   render();
@@ -66,11 +66,11 @@ for (const kind of ["items", "addons", "perks", "offerings", "killers"]) {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-/* ───────────── data indexes ───────────── */
+/* ───────────── índices dos dados ───────────── */
 const byName = {};
 for (const kind of ["items", "addons", "perks", "offerings"]) {
   byName[kind] = new Map(DBD[kind].map((e) => [e.name, e]));
-  // old wiki spelling (Chilli, Mouldy...) keeps resolving for profiles saved before the switch to the game's names
+  // a grafia antiga da wiki (Chilli, Mouldy...) continua valendo para perfis salvos antes da troca pelos nomes do jogo
   for (const e of DBD[kind]) if (e.name_wiki && !byName[kind].has(deaccent(e.name_wiki))) byName[kind].set(deaccent(e.name_wiki), e);
 }
 const killers = new Map(DBD.killers.map((k) => [k.name, k]));
@@ -110,7 +110,7 @@ const STAT_IC = [[/hinder/, "se-hindered"], [/haste|movement|speed during|turn r
 const statIcon = (s) => { const k = String(s).toLowerCase(); const m = STAT_IC.find(([re]) => re.test(k)); return `<img class="st-ic" src="${UIC(m ? m[1] : "skills")}" alt="">`; };
 const statName = (s) => (I18N.lang === "en" ? null : STAT_PT[s]) || s.charAt(0).toUpperCase() + s.slice(1);
 
-/* ───────────── persistence ───────────── */
+/* ───────────── gravação ───────────── */
 let store = { v: 1, profiles: [] };
 async function loadStore() {
   try {
@@ -122,7 +122,7 @@ async function loadStore() {
         for (const pr of d.profiles) for (const k of ["killer", "item", "offering"]) pr[k] = deaccent(pr[k]);
         for (const pr of d.profiles) for (const k of ["addons", "perks"]) if (Array.isArray(pr[k])) pr[k] = pr[k].map(deaccent);
         for (const pr of d.profiles) if (pr.off) pr.off = Object.fromEntries(Object.entries(pr.off).map(([k, v]) => [deaccent(k), v]));
-        // wiki spelling -> game name (Barbecue & Chilli -> Barbecue & Chili)
+        // grafia da wiki -> nome do jogo (Barbecue & Chilli -> Barbecue & Chili)
         const canon = (kind, n) => (n && byName[kind].get(n) ? byName[kind].get(n).name : n);
         for (const pr of d.profiles) {
           pr.item = canon("items", pr.item); pr.offering = canon("offerings", pr.offering);
@@ -155,10 +155,10 @@ const blank = (role) => ({
 });
 const ui = {
   role: null,        // "S" | "K"
-  view: "home",      // home | list | build
-  draft: null,       // profile being edited (copy)
-  savedJson: "",     // to detect unsaved changes
-  slot: null,        // active slot key
+  view: "home",      // home | list | build (início | lista | build)
+  draft: null,       // perfil em edição (cópia)
+  savedJson: "",     // para detectar mudanças não salvas
+  slot: null,        // chave do slot ativo
   search: "",
   filter: "all",
   tag: null,         // filtro por função
@@ -189,7 +189,7 @@ function undoRedo(back) {
 const owned = (kind) => new Set((store.owned && store.owned[kind]) || []);
 const isDirty = () => ui.draft && JSON.stringify(ui.draft) !== ui.savedJson;
 
-/* ───────────── small UI helpers ───────────── */
+/* ───────────── utilitários pequenos da interface ───────────── */
 function toast(msg) {
   const t = document.createElement("div");
   t.className = "toast";
@@ -214,12 +214,12 @@ function modal({ title, body, actions, w, help }) {
       resolve(val);
     };
     const onKey = (e) => {
-      if (layer.lastElementChild !== m) return; // another window is open on top
+      if (layer.lastElementChild !== m) return; // outra janela está aberta por cima
       if (e.key === "Escape") close(null);
       if (e.key === "Enter") { const d = actions.findIndex((a) => a.def); if (d >= 0) { e.preventDefault(); close(actions[d].value(m)); } }
     };
     m.addEventListener("click", (e) => {
-      const v = e.target.closest("[data-mval]"); if (v) return close(v.dataset.mval); // picker grids
+      const v = e.target.closest("[data-mval]"); if (v) return close(v.dataset.mval); // grades de escolha
       const b = e.target.closest("[data-i]"); if (b) close(actions[+b.dataset.i].value(m));
     });
     veil.addEventListener("click", () => close(null));
@@ -239,13 +239,13 @@ async function askName(current = "") {
   });
 }
 
-/* ───────────── tiles ───────────── */
+/* ───────────── peças ───────────── */
 const IMG = (p) => (p ? p : "");
 function bgFor(kind, e, tier) {
   if (kind === "perks") return `img/bg/${TIER_BG[(tier || 3) - 1]}.webp`;
   const r = e.rarity === "unused" ? "common" : e.rarity;
   if (kind === "offerings") return `img/bg/${r === "limited" ? "rare" : r}-offering-bg.webp`;
-  return `img/bg/${r}-item-bg.webp`; // items and add-ons share the square background, as in game
+  return `img/bg/${r}-item-bg.webp`; // itens e add-ons usam o mesmo fundo quadrado, como no jogo
 }
 function tile(kind, e, tier) {
   if (!e) return "";
@@ -287,7 +287,7 @@ function renderRail() {
     <div class="rail-foot">Textos: jogo oficial via dbd.tricky.lol; ícones: Dead by Daylight Wiki (${esc(DBD.scraped)}).<br>Soma de bônus: regra de retornos decrescentes do patch 9.6.0.</div>`;
 }
 
-/* main piece of a saved build: item (Survivor) or killer portrait */
+/* peça principal de uma build salva: item (Survivor) ou retrato do killer */
 function profThumb(p) {
   if (p.role === "K") {
     const k = p.killer && killers.get(p.killer);
@@ -298,15 +298,15 @@ function profThumb(p) {
   const it = p.item && byName.items.get(p.item);
   return `<span class="pthumb">${it ? tile("items", it, 3) : `<span class="pthumb-empty"></span>`}</span>`;
 }
-// second line: the 4 real perk icons and the strongest bonus of the build
-// rail: the 4 perks as real game tiles (rarity background of the chosen tier), name on hover
+// segunda linha: os 4 ícones reais das perks e o bônus mais forte da build
+// coluna: as 4 perks como peças reais do jogo (fundo de raridade do tier escolhido), nome ao passar o mouse
 function profPerks(p) {
   return `<span class="pperks">${p.perks.map((n, i) => {
     const e = n && byName.perks.get(n);
     return e ? `<span class="pp" title="${esc(e.name)} · Tier ${"I".repeat(p.tiers[i] || 3)}">${tile("perks", e, p.tiers[i])}</span>` : `<span class="pp empty" title="Espaço de perk vazio"><i></i></span>`;
   }).join("")}</span>`;
 }
-// rail: the two strongest bonuses of the build
+// coluna: os dois bônus mais fortes da build
 function profSub(p) {
   const top = totalsOf(p).slice(0, 2);
   return top.length ? `<span class="ptops">${top.map((t) => `<span class="ptop"><b class="${t.total > 0 ? "pos" : "neg"}">${fmtPct(t.total)}</b> ${esc(statName(t.stat))}</span>`).join("")}</span>` : `<span class="ptops"><span class="ptop">sem bônus em %</span></span>`;
@@ -316,7 +316,7 @@ function profTip(p) {
   const t = totalsOf(p).slice(0, 4).map((x) => `${fmtPct(x.total)} ${statName(x.stat)}`).join("\n");
   return [p.name || "Sem nome", main, p.perks.filter(Boolean).join(", ") || "sem perks"].join("\n") + (t ? "\n\n" + t : "") + (p.notes ? "\n\nNotas: " + p.notes : "");
 }
-// card image of a saved build: 4 perks on top, item/killer + add-ons + offering below
+// imagem do cartão de uma build salva: 4 perks em cima, item/killer + add-ons + oferenda embaixo
 function profCard(p) {
   const perks = p.perks.map((n, i) => { const e = n && byName.perks.get(n); return `<span class="lcell">${e ? tile("perks", e, p.tiers[i]) : `<span class="lempty dia"></span>`}</span>`; }).join("");
   const main = p.role === "K"
@@ -332,9 +332,9 @@ function profCard(p) {
   </button>`;
 }
 
-/* ───────────── home & list ───────────── */
+/* ───────────── início e lista ───────────── */
 function renderHome() {
-  // key art composed offline by tools/poster.py from the official store art
+  // arte de capa montada fora do programa por tools/poster.py a partir da arte oficial da loja
   const poster = (side) => `<span class="poster" aria-hidden="true"><img src="img/poster_${side}.webp?v=4" alt="" decoding="async"></span>`;
   const cS = profilesOf("S").length, cK = profilesOf("K").length;
   $("#stage").innerHTML = `<div class="home fade"><div class="home-in">
@@ -383,7 +383,7 @@ function renderList() {
     </div>${q && !list.length ? `<p class="inv-hint">Nenhum perfil com “${esc(ui.listQ)}”.</p>` : ""}</div><div class="gfoot">${BACK}</div></div>`;
 }
 
-/* ───────────── builder ───────────── */
+/* ───────────── editor de build ───────────── */
 const PLUS = `<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>`;
 const PEN = `<svg viewBox="0 0 16 16"><path d="M10.5 2.5l3 3L6 13H3v-3z M9 4l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
 const CHECK = `<svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.6 3.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
@@ -472,7 +472,7 @@ function renderBuilder() {
   renderSummary();
 }
 
-/* options for the active slot */
+/* opções do slot ativo */
 function optionsFor(slot) {
   const d = ui.draft;
   if (slot === "item") return { kind: "items", list: DBD.items, title: "Itens" };
@@ -635,9 +635,9 @@ function clearSlot(s) {
   renderBuilder();
 }
 
-/* ───────────── summary: combined bonuses ───────────── */
+/* ───────────── resumo: bônus combinados ───────────── */
 function equipped() { return equippedOf(ui.draft); }
-// totals of a saved build (same rule as the side panel), best first
+// totais de uma build salva (mesma regra do painel lateral), os melhores primeiro
 function totalsOf(d) {
   const groups = new Map();
   for (const x of equippedOf(d)) (x.e.mods || []).forEach((m, mi) => {
@@ -685,7 +685,7 @@ function renderSummary() {
     box.innerHTML = notesBlock() + tagsBlock() + `<div class="sum-block"><h5>Resumo da build${helpBtn("overview")}</h5><p class="sum-empty">Equipe perks, ${d.role === "K" ? "killer" : "item"}, add-ons e oferenda. Aqui aparece a soma de todos os bônus da combinação e a descrição completa de cada peça.</p></div>`;
     return;
   }
-  // group modifiers by stat
+  // agrupa os modificadores por stat
   const groups = new Map();
   for (const x of eq) {
     (x.e.mods || []).forEach((m, mi) => {
@@ -695,7 +695,7 @@ function renderSummary() {
       groups.get(m.stat).push({ key, v, exempt: x.kind === "addons", on: !d.off[key], who: x.e.name, label: x.label, text: m.text });
     });
   }
-  // a generic "healing speed" also counts toward altruistic healing and self-healing
+  // um "healing speed" genérico também conta para cura altruísta e autocura
   const gen = groups.get("healing speed");
   const specific = ["altruistic healing speed", "self-healing speed"].filter((s) => groups.has(s));
   if (gen && specific.length) {
@@ -803,7 +803,7 @@ function renderSummary() {
   if (miniOn) pushMini();
 }
 
-/* ───────────── global search by name ───────────── */
+/* ───────────── busca geral por nome ───────────── */
 const KIND_PT = { perks: "Perk", items: "Item", addons: "Add-on", offerings: "Oferenda", killers: "Killer" };
 function searchPool() {
   const d = ui.draft;
@@ -913,7 +913,7 @@ function equipFromSearch(x) {
   return true;
 }
 
-/* ───────────── navigation ───────────── */
+/* ───────────── navegação ───────────── */
 async function confirmLeave() {
   if (!isDirty()) return true;
   const r = await modal({
@@ -951,7 +951,7 @@ function addTag(raw) {
   if (d.tags.some((x) => fold(x) === fold(t))) { toast("Essa etiqueta já está no perfil."); return; }
   if (d.tags.length >= 8) { toast("No máximo 8 etiquetas por perfil."); return; }
   pushUndo();
-  const same = allTags(store.profiles).find(([x]) => fold(x) === fold(t)); // reuse the existing spelling
+  const same = allTags(store.profiles).find(([x]) => fold(x) === fold(t)); // reaproveita a grafia que já existe
   d.tags.push(same ? same[0] : t);
   markDirty();
   renderSummary();
@@ -1447,7 +1447,7 @@ const tourApi = {
     if (key === tourAt) return;
     const prevAt = tourAt.split("|")[0];
     tourAt = key;
-    // the sample profile exists only on the list/editor steps (home counts stay real)
+    // o perfil de exemplo só existe nos passos de lista/editor (as contagens da tela inicial continuam reais)
     const has = store.profiles.some((x) => x.id === TOUR_ID);
     if (at === "home" && has) store.profiles = store.profiles.filter((x) => x.id !== TOUR_ID);
     if (at !== "home" && !has) store.profiles.push(tourDemo("S"));
@@ -1499,7 +1499,7 @@ async function goBack() {
 }
 const BACK = `<button class="gback" data-act="back"><svg viewBox="0 0 10 16"><path d="M8 2 2 8l6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Voltar<kbd>Esc</kbd></button>`;
 function render() {
-  $("#shell").classList.toggle("no-rail", ui.view === "home"); // home: no side panel, content centred
+  $("#shell").classList.toggle("no-rail", ui.view === "home"); // início: sem painel lateral, conteúdo centralizado
   renderNav();
   renderRail();
   if (ui.view === "home") renderHome();
@@ -1663,7 +1663,7 @@ async function saveProfileFile(p) {
   } catch (e) { toast("Erro ao salvar o perfil: " + e); }
 }
 function cleanImported(o) {
-  // keep only names that exist in the data; report the rest
+  // mantém só nomes que existem nos dados; avisa sobre o resto
   const miss = [];
   const ok = (kind, n) => { if (!n) return null; const e = byName[kind].get(deaccent(n)); if (!e) { miss.push(n); return null; } return e.name; };
   const p = blank(o.role);
@@ -1927,7 +1927,7 @@ async function drawWide(p) {
     const ins = kind === "perks" ? .06 : .08;
     if (ic) g.drawImage(ic, x + sz * ins, y + sz * ins, sz * (1 - 2 * ins), sz * (1 - 2 * ins));
   };
-  // centred caption that shrinks (then wraps to 2 lines) so neighbours never overlap
+  // legenda centralizada que encolhe (e depois quebra em 2 linhas) para as vizinhas nunca se sobreporem
   const label = (t, x, y, w) => {
     g.fillStyle = "#e8e4de"; g.textAlign = "center";
     const txt = t.toUpperCase();
@@ -2012,7 +2012,7 @@ async function drawTall(p) {
     if (e) { await drawTile("perks", e, p.tiers[i], x, yy, sz); label(e.name, x, yy + sz + 26, sz, 30); }
     else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 90, yy + 90, 120, 120); }
   }
-  // gear row
+  // linha das peças
   const gy = py + 2 * (sz + 90) + 10;
   const gear = [];
   const main = K ? null : p.item && byName.items.get(p.item);
@@ -2142,7 +2142,7 @@ async function openTranslations() {
   setTimeout(() => location.reload(), 600);
 }
 
-/* ───────────── events ───────────── */
+/* ───────────── eventos ───────────── */
 document.addEventListener("click", async (ev) => {
   const t = ev.target;
   const win = t.closest("[data-win]");
@@ -2383,7 +2383,7 @@ function swapPerks(a, b) {
   pushUndo();
   [d.perks[a], d.perks[b]] = [d.perks[b], d.perks[a]];
   [d.tiers[a], d.tiers[b]] = [d.tiers[b], d.tiers[a]];
-  // effects switched off follow their perk
+  // efeitos desligados acompanham a perk deles
   const off = {};
   for (const [k, v] of Object.entries(d.off || {})) {
     const m = k.match(/^perk(\d)\|(.*)$/);

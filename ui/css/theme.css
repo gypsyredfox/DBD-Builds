@@ -1,4 +1,4 @@
-/* ─────────────── DBD Builds · game theme ───────────────
+/* ─────────────── DBD Builds · tema do jogo ───────────────
    Based on the Dead by Daylight lobby UI (8.x overhaul): Roboto Condensed
    uppercase headings, Roboto body, near-black foggy backdrop, translucent
    grunge panels with torn edges, one blood-red accent, white corner brackets,
@@ -52,19 +52,19 @@ body { background: #060607 url("../img/ui/bg-fog.webp") center / cover no-repeat
 ::-webkit-scrollbar-thumb:hover { background: var(--blood); border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: rgba(255, 255, 255, .03); }
 
-/* condensed uppercase type, as in game */
+/* letra condensada em maiúsculas, como no jogo */
 h1, h2, h3, h5, h6, .modal-head h3 { font-family: var(--f-cond); text-transform: uppercase; font-variation-settings: normal; }
 .sv, .ov-row .sv, .stat-top .sv, .srow .val, .count, .inv-head .count { font-family: var(--f-cond) !important; font-variant-numeric: tabular-nums; letter-spacing: 0; }
 kbd { font: 700 10px/1 var(--f-cond); letter-spacing: .06em; text-transform: uppercase; padding: 3px 5px; border-radius: 1px; background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); color: var(--ink-2); }
 
-/* ── title bar ── */
+/* ── barra de título ── */
 #titlebar { background: rgba(0, 0, 0, .6); border-bottom: 1px solid rgba(255, 255, 255, .05); }
 .tb-mark.dbd { width: 20px; height: 20px; border-radius: 0; background: url("../img/ui/logo.webp") center / contain no-repeat; filter: drop-shadow(0 0 4px rgba(196, 22, 29, .6)); }
 .tb-name { font: 700 13px/1 var(--f-cond); letter-spacing: .14em; text-transform: uppercase; color: var(--ink); }
 .win-btn:hover { background: rgba(255, 255, 255, .08); }
 .win-btn.close:hover { background: var(--blood); }
 
-/* ── shell: icon column + profile panel + stage ── */
+/* ── estrutura: coluna de ícones + painel de perfis + palco ── */
 #shell { grid-template-columns: var(--nav-w) var(--rail-w) 1fr; }
 #stage { background: transparent; border-radius: 0; box-shadow: none; }
 #nav { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0 16px; background: linear-gradient(90deg, rgba(0, 0, 0, .55), rgba(0, 0, 0, .25)); border-right: 1px solid rgba(255, 255, 255, .04); }
@@ -91,7 +91,7 @@ kbd { font: 700 10px/1 var(--f-cond); letter-spacing: .06em; text-transform: upp
 .prof .pthumb-empty { border-radius: 0; background: rgba(0, 0, 0, .4); }
 .rail-foot { border-top-color: rgba(255, 255, 255, .07); color: var(--ink-4); font-size: 10.5px; }
 
-/* buttons */
+/* botões */
 .btn { border-radius: 0; font: 700 13px/1 var(--f-cond); letter-spacing: .07em; text-transform: uppercase; background: rgba(20, 20, 23, .9); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); color: var(--ink-2); }
 .btn:hover { background: rgba(40, 40, 45, .95); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
 .btn.primary { background: url("../img/ui/brush-red.webp") center / 120% 150% no-repeat, transparent; color: #fff; box-shadow: none; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
@@ -126,7 +126,7 @@ kbd { font: 700 10px/1 var(--f-cond); letter-spacing: .06em; text-transform: upp
 .role-card .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; transform: scale(1.001); transition: transform 600ms var(--ease-out), filter 400ms var(--ease-out); filter: brightness(.9); }
 .role-card:hover .poster img { transform: scale(1.04); filter: brightness(1.05); }
 .role-card .poster::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(4, 4, 5, .95) 0%, rgba(4, 4, 5, .55) 22%, transparent 45%); }
-/* white corner brackets on hover, like a selected slot in game */
+/* cantos brancos ao passar o mouse, como um slot selecionado no jogo */
 .role-card::before { content: ""; position: absolute; inset: 10px; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 200ms var(--ease-out), inset 260ms var(--ease-out);
   background:
     linear-gradient(#fff,#fff) 0 0/22px 3px no-repeat, linear-gradient(#fff,#fff) 0 0/3px 22px no-repeat,
@@ -144,7 +144,7 @@ kbd { font: 700 10px/1 var(--f-cond); letter-spacing: .06em; text-transform: upp
 .role-card:hover .go svg { transform: translateX(3px); }
 @media (prefers-reduced-motion: reduce) { .role-card .poster img, .role-card { transition: none; } .role-card:hover .poster img { transform: none; } }
 
-/* profile cards */
+/* cartões de perfil */
 .pcard { border-radius: 0; background: var(--panel); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
 .pcard:hover { background: var(--grunge) 0 0 / 320px, rgba(34, 34, 38, .95); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45); }
 .pcard-name { font: 700 16px/1.1 var(--f-cond); letter-spacing: .04em; text-transform: uppercase; }
@@ -153,7 +153,7 @@ kbd { font: 700 10px/1 var(--f-cond); letter-spacing: .06em; text-transform: upp
 .lempty { border-radius: 0; background: rgba(0, 0, 0, .4); }
 .plrow.gear { border-top-color: rgba(255, 255, 255, .07); }
 
-/* ── builder ── */
+/* ── editor de build ── */
 .b-main { border-right: 0; }
 .b-head { padding: 14px 26px 10px 18px; gap: 12px; }
 .b-head .name { font: 800 30px/1.1 var(--f-cond); letter-spacing: .03em; text-transform: uppercase; border-radius: 0; }
@@ -197,7 +197,7 @@ kbd { font: 700 10px/1 var(--f-cond); letter-spacing: .06em; text-transform: upp
 .desc { color: var(--ink-2); }
 .desc b, .desc strong { color: #fff; }
 
-/* summary panel */
+/* painel de resumo */
 .sum { margin: 6px 8px 8px 0; padding: 0 4px 8px; background: var(--panel); border: 18px solid transparent; border-image: url("../img/ui/panel-frame.webp") 28 fill / 18px round; background-clip: padding-box; }
 .stat, .piece, .ov-sec, .ov-head > div, .power-desc, .kcard { border-radius: 0; background: rgba(0, 0, 0, .38); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); }
 .stat-top { align-items: center; }
@@ -223,18 +223,18 @@ kbd { font: 700 10px/1 var(--f-cond); letter-spacing: .06em; text-transform: upp
 .kcard.on { box-shadow: inset 0 0 0 1px #fff; }
 .tile.killer { border-radius: 0; }
 
-/* dialogs & toasts */
+/* diálogos e avisos */
 .modal { border-radius: 0; background: var(--grunge) 0 0 / 320px, rgba(14, 14, 16, .97); box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 40px 90px -20px #000; }
 .modal-head h3 { font: 800 24px/1.1 var(--f-cond); letter-spacing: .04em; }
 .toast { border-radius: 0 !important; font-family: var(--f-cond); letter-spacing: .06em; text-transform: uppercase; }
 
-/* head: back + actions on the first line, big profile name below */
+/* topo: voltar + ações na primeira linha, nome grande do perfil embaixo */
 .b-head { flex-wrap: wrap; row-gap: 2px; }
 .b-head .name { order: 5; flex: 1 1 auto; min-width: 0; margin-left: 8px; }
 .b-head .dirty { order: 6; }
 .b-head [data-act="search"] { margin-left: auto; }
 
-/* ── fit the minimum window (1100 x 680) without horizontal overflow ── */
+/* ── caber na janela mínima (1100 x 680) sem rolagem horizontal ── */
 .builder { grid-template-columns: minmax(0, 1fr) clamp(300px, 34%, 430px); }
 .b-main { min-width: 0; }
 .inv-head h5 { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -252,7 +252,7 @@ kbd { font: 700 10px/1 var(--f-cond); letter-spacing: .06em; text-transform: upp
 .b-head { padding: 12px 14px 8px 14px; column-gap: 8px; }
 .b-main { overflow-y: auto; }
 .inv { min-height: 300px; }
-/* head as a fixed 2-row grid: back · · search save dup del / name ……… dirty */
+/* topo como grade fixa de 2 linhas: voltar · · buscar salvar duplicar excluir / nome ……… não salvo */
 .b-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; align-items: center; }
 .b-head .gback { grid-row: 1; grid-column: 1; }
 .b-head [data-act="search"] { grid-row: 1; grid-column: 3; margin-left: 0; }
@@ -264,13 +264,13 @@ kbd { font: 700 10px/1 var(--f-cond); letter-spacing: .06em; text-transform: upp
 .b-head:has(.dirty) .name { grid-column: 1 / 5; }
 .b-head:has(.dirty) .dirty { grid-column: 5 / 7; }
 @media (max-width: 1360px) { .opt { grid-template-columns: 64px 150px 1fr; } .opt .o-ic .tile { --s: 54px; } }
-/* home screen: no profile panel, the main block sits in the true centre */
+/* tela inicial: sem painel de perfil, o bloco principal fica bem no centro */
 #shell.no-rail { grid-template-columns: var(--nav-w) 1fr; }
 #shell.no-rail #rail { display: none; }
 #shell.no-rail .home { padding-right: calc(26px + var(--nav-w)); }
 #shell.no-rail .home h1 { justify-content: center; text-align: center; }
 #shell.no-rail .home p.lead { margin-left: auto; margin-right: auto; text-align: center; }
-/* edit (rename) controls */
+/* controles de edição (renomear) */
 .pcard-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pcard-top .pcard-name { flex: 1; min-width: 0; }
 .pedit { flex: none; width: 26px; height: 26px; display: grid; place-items: center; color: var(--ink-3); background: rgba(0, 0, 0, .45); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); opacity: .55; transition: opacity var(--t-fast), color var(--t-fast), background-color var(--t-fast); }
@@ -354,7 +354,7 @@ table.cmp .pos { color: var(--ok); } table.cmp .neg { color: var(--rust); }
 .upd-h { margin: 6px 0; font: 700 13px/1 var(--f-cond); letter-spacing: .1em; color: #fff; }
 ul.upd { margin: 0 0 12px; padding-left: 18px; max-height: 200px; overflow: auto; font-size: 12.5px; color: var(--ink-2); }
 .modal .modal-body { max-height: min(72vh, 760px); overflow: auto; }
-/* head: back · · [actions] / name ……… dirty */
+/* topo: voltar · · [ações] / nome ……… não salvo */
 .b-head { grid-template-columns: auto minmax(0, 1fr) auto !important; }
 .b-head .b-acts { grid-row: 1; grid-column: 3; display: flex; align-items: center; gap: 6px; }
 .b-head .b-acts .btn { grid-row: auto !important; grid-column: auto !important; margin: 0; flex: none; }
@@ -373,7 +373,7 @@ ul.upd { margin: 0 0 12px; padding-left: 18px; max-height: 200px; overflow: auto
 .kattr { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 @media (max-width: 1360px) { .b-head .b-acts { gap: 2px; } .b-head .gready { padding: 0 12px 0 10px; font-size: 15px; letter-spacing: .06em; } .b-head .b-acts .btn.icon, .b-head .b-acts [data-act="search"], .b-head .b-acts [data-act="random"], .b-head .b-acts [data-act="rename"] { width: 30px; } }
 
-/* rail: mini loadout per profile (bigger perks, real tiles) */
+/* coluna: mini build por perfil (perks maiores, peças reais) */
 .prof { display: block; padding: 10px 10px 10px 12px; }
 .prof .pbody { display: flex; flex-direction: column; gap: 7px; }
 .prof .phead { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -394,7 +394,7 @@ ul.upd { margin: 0 0 12px; padding-left: 18px; max-height: 200px; overflow: auto
 .prof .ptop { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prof .ptop b { font: 700 12px/1 var(--f-cond); margin-right: 3px; }
 @media (max-width: 1360px) { .prof .pp, .prof .pp .tile { width: 36px; height: 36px; --s: 36px; } .prof .pthumb, .prof .pthumb .tile { width: 40px; height: 40px; --s: 40px; } }
-/* rail v2: item/killer next to the name, perks get the whole width */
+/* coluna v2: item/killer ao lado do nome, perks com a largura toda */
 .prof .phead .pthumb, .prof .phead .pthumb .tile { width: 34px; height: 34px; --s: 34px; flex: none; }
 .prof .phead .pthumb-empty { width: 26px; height: 26px; }
 .prof .pstrip { display: block; }
@@ -402,7 +402,7 @@ ul.upd { margin: 0 0 12px; padding-left: 18px; max-height: 200px; overflow: auto
 .prof .pp, .prof .pp .tile { width: 100%; height: auto; aspect-ratio: 1; --s: 100%; max-width: 52px; justify-self: center; }
 @media (max-width: 1360px) { .prof .pp, .prof .pp .tile { width: 100%; height: auto; --s: 100%; } .prof .phead .pthumb, .prof .phead .pthumb .tile { width: 32px; height: 32px; --s: 32px; } }
 .prof .phead .lbl { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.15; }
-/* old 17px rule of the rail hit the tile images: restore the tile layout */
+/* a regra antiga de 17px da coluna pegava as imagens das peças: restaura o layout delas */
 .prof .pperks .tile > .bg { width: 100%; height: 100%; inset: 0; }
 .prof .pperks .tile.perk > .ic { width: 88%; height: 88%; inset: 6%; }
 
@@ -433,7 +433,7 @@ ul.upd { margin: 0 0 12px; padding-left: 18px; max-height: 200px; overflow: auto
 table.keys { width: 100%; border-collapse: collapse; }
 table.keys td { padding: 8px 6px; border-bottom: 1px solid rgba(255, 255, 255, .06); font-size: 13px; color: var(--ink-2); }
 table.keys td:first-child { white-space: nowrap; width: 1%; padding-right: 18px; color: var(--ink-4); }
-/* language flags in the title bar */
+/* bandeiras de idioma na barra de título */
 .tb-lang { display: flex; align-items: center; gap: 6px; padding: 0 12px; height: 100%; }
 .tb-lang .flag { width: 28px; height: 20px; display: block; opacity: .45; filter: grayscale(.6); box-shadow: 0 0 0 1px rgba(255,255,255,.18); transition: opacity var(--t-fast), filter var(--t-fast), box-shadow var(--t-fast), transform 120ms var(--ease-out); }
 .tb-lang .flag svg { width: 100%; height: 100%; display: block; }

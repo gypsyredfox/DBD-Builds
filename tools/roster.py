@@ -1,6 +1,6 @@
-"""Download every Survivor and Killer portrait (S##/K##_*_Portrait.png, 512px,
-transparent) from the wiki and store them losslessly as WebP in ui/img/roster/.
-Writes ui/js/roster.js with the ordered lists."""
+"""Baixa da wiki o retrato de cada Survivor e Killer (S##/K##_*_Portrait.png, 512 px,
+transparente) e guarda sem perda como WebP em ui/img/roster/.
+Grava ui/js/roster.js com as listas em ordem."""
 import json
 import re
 import sys

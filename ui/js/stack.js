@@ -1,19 +1,19 @@
-// Dead by Daylight modifier stacking (Patch 9.6.0 "Diminishing Returns", still current in 10.x).
+// Acúmulo de modificadores do Dead by Daylight (patch 9.6.0 "Diminishing Returns", ainda vale na 10.x).
 //
-// Rules, from the official 9.6.0 patch notes and the wiki's "Dead by Daylight Maths" page:
+// Regras, das notas oficiais do patch 9.6.0 e da página "Dead by Daylight Maths" da wiki:
 //  • Positive modifiers add; negative modifiers multiply:
 //        result = (1 + Σ positives) × Π (1 − |negative|)
-//  • Repeated modifiers of the same kind from Perks, Items, Offerings and Powers
-//    get diminishing returns, highest absolute value first:
-//        1st 100 %, 2nd 50 %, 3rd 25 %, 4th 12.5 %, 5th and later 5 %
-//  • Modifiers granted by Add-ons are excluded from diminishing returns.
-//  • Positives and negatives are ranked separately.
+//  • Modificadores repetidos do mesmo tipo vindos de Perks, Itens, Oferendas e Poderes
+//    têm retorno decrescente, do maior valor absoluto para o menor:
+//        1º 100 %, 2º 50 %, 3º 25 %, 4º 12,5 %, do 5º em diante 5 %
+//  • Modificadores vindos de Add-ons ficam fora do retorno decrescente.
+//  • Positivos e negativos são ordenados separadamente.
 
 export const DR_STEPS = [1, 0.5, 0.25, 0.125];
 export const drWeight = (rank) => (rank < DR_STEPS.length ? DR_STEPS[rank] : 0.05);
 
 /**
- * @param {{v:number, exempt?:boolean, on?:boolean}[]} contribs  v = signed fraction (+0.5 = +50 %)
+ * @param {{v:number, exempt?:boolean, on?:boolean}[]} contribs  v = fração com sinal (+0.5 = +50 %)
  * @returns {{total:number, plus:number, mult:number, parts:{i:number, rank:number|null, weight:number, eff:number}[]}}
  */
 export function combine(contribs) {
@@ -46,7 +46,7 @@ export function combine(contribs) {
   return { total: (1 + plus) * mult - 1, plus, mult, parts };
 }
 
-/** Naive sum, shown next to the real value so the difference is visible. */
+/** Soma simples, mostrada ao lado do valor real para a diferença ficar visível. */
 export const naiveSum = (contribs) => contribs.filter((c) => c.on !== false).reduce((s, c) => s + c.v, 0);
 
 export const fmtPct = (x, digits = 2) => {

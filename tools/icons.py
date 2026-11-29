@@ -1,5 +1,5 @@
-"""Download every icon named in data/dbd.json from the wiki and store it as a
-160px WebP in ui/img/<kind>/<slug>.webp. Also copies the rarity backgrounds."""
+"""Baixa da wiki cada ícone citado em data/dbd.json e guarda como WebP de
+160 px em ui/img/<tipo>/<slug>.webp. Também copia os fundos de raridade."""
 import json
 import re
 import sys
@@ -37,7 +37,7 @@ def fetch(fname):
             time.sleep(0.15)
             return b
         except Exception as e:
-            print("  retry", fname, e)
+            print("  tentando de novo", fname, e)
             time.sleep(2 + a * 3)
     return None
 
@@ -52,14 +52,14 @@ def save(b, path, size=160):
 d = json.loads((ROOT / "data" / "dbd.json").read_text(encoding="utf-8"))
 missing = []
 
-# prefetch everything in parallel (cached in data/icons-raw), then convert below
+# baixa tudo em paralelo antes (cache em data/icons-raw) e converte mais abaixo
 from concurrent.futures import ThreadPoolExecutor
 names = sorted({e["icon"] for k in ("items", "addons", "perks", "offerings") for e in d[k]}
                | {k["portrait"] for k in d["killers"] if k.get("portrait")})
 with ThreadPoolExecutor(8) as ex:
     for n, _ in enumerate(ex.map(fetch, names)):
         if n % 200 == 0:
-            print("fetched", n, len(names), flush=True)
+            print("baixados", n, len(names), flush=True)
 for kind in ("items", "addons", "perks", "offerings"):
     for i, e in enumerate(d[kind]):
         b = fetch(e["icon"])
@@ -82,10 +82,10 @@ for k in d["killers"]:
         else:
             missing.append("killer portrait " + k["name"])
 
-# rarity backgrounds (official game art, from the wiki's Base64Files.css)
+# fundos de raridade (arte oficial do jogo, do Base64Files.css da wiki)
 for f in (ROOT / "data" / "bg").glob("*.png"):
     save(f.read_bytes(), OUT / "bg" / (f.stem + ".webp"), 256)
 
 d["missingIcons"] = missing
 (ROOT / "data" / "dbd.json").write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-print("missing:", missing)
+print("faltando:", missing)

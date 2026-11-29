@@ -6,10 +6,10 @@ use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-/// Build shown in the mini window (JSON prepared by the main window).
+/// Build mostrada na mini janela (JSON preparado pela janela principal).
 struct MiniState(Mutex<String>);
 
-/// Where the saved profiles live. DBDB_DATA_DIR overrides it (isolated test runs).
+/// Onde ficam os perfis salvos. DBDB_DATA_DIR troca o local (testes isolados).
 fn data_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = match std::env::var("DBDB_DATA_DIR") {
         Ok(d) => PathBuf::from(d),
@@ -30,7 +30,7 @@ fn load_data(app: tauri::AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 fn save_data(app: tauri::AppHandle, json: String) -> Result<(), String> {
-    // refuse anything that is not valid JSON, so a bad write never replaces good data
+    // recusa o que não for JSON válido, para uma gravação ruim nunca substituir dados bons
     serde_json::from_str::<serde_json::Value>(&json).map_err(|e| e.to_string())?;
     let f = data_file(&app)?;
     let tmp = f.with_extension("json.tmp");
@@ -46,7 +46,7 @@ fn data_location(app: tauri::AppHandle) -> Result<String, String> {
     Ok(data_file(&app)?.to_string_lossy().to_string())
 }
 
-/// Game-data update (in-app): only the official text API and the wiki images are reachable.
+/// Atualização dos dados do jogo (no programa): só a API do texto oficial e as imagens da wiki são acessíveis.
 fn allowed(url: &str) -> Result<(), String> {
     if url.starts_with("https://dbd.tricky.lol/api/") || url.starts_with("https://deadbydaylight.wiki.gg/") {
         Ok(())
@@ -72,7 +72,7 @@ async fn fetch_text(url: String) -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Image as a data: URL (new icons are stored inside dados-extra.json).
+/// Imagem como URL data: (ícones novos ficam guardados em dados-extra.json).
 #[tauri::command]
 async fn fetch_image(url: String) -> Result<String, String> {
     allowed(&url)?;
@@ -123,7 +123,7 @@ fn backup_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(d)
 }
 
-/// Writes a backup of all profiles to Documents\DBD Builds and returns its path.
+/// Grava um backup de todos os perfis em Documentos\DBD Builds e devolve o caminho.
 #[tauri::command]
 fn save_backup(app: tauri::AppHandle, json: String, name: String) -> Result<String, String> {
     serde_json::from_str::<serde_json::Value>(&json).map_err(|e| e.to_string())?;
@@ -135,8 +135,8 @@ fn save_backup(app: tauri::AppHandle, json: String, name: String) -> Result<Stri
     Ok(f.to_string_lossy().to_string())
 }
 
-/// The folder the user picked for images (remembered in pasta-imagens.txt next to
-/// perfis.json). Only a folder chosen in the native dialog is ever stored there.
+/// A pasta que a pessoa escolheu para as imagens (lembrada em pasta-imagens.txt ao lado de
+/// perfis.json). Só uma pasta escolhida no diálogo do Windows é guardada ali.
 fn image_dir_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(data_file(app)?.with_file_name("pasta-imagens.txt"))
 }
@@ -160,13 +160,13 @@ fn png_bytes(b64: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Current folder for images (the chosen one, or Documents\DBD Builds).
+/// Pasta atual das imagens (a escolhida, ou Documentos\DBD Builds).
 #[tauri::command]
 fn image_folder(app: tauri::AppHandle) -> Result<String, String> {
     Ok(image_dir(&app)?.to_string_lossy().to_string())
 }
 
-/// Saves an exported build image (PNG, base64) in the images folder.
+/// Salva a imagem exportada de uma build (PNG, base64) na pasta de imagens.
 #[tauri::command]
 fn save_png(app: tauri::AppHandle, b64: String, name: String) -> Result<String, String> {
     if !name.ends_with(".png") || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) || name.contains("..") {
@@ -178,8 +178,8 @@ fn save_png(app: tauri::AppHandle, b64: String, name: String) -> Result<String, 
     Ok(f.to_string_lossy().to_string())
 }
 
-/// "Salvar em…": native Save As dialog; the folder picked becomes the images folder.
-/// Returns an empty string when the user cancels.
+/// "Salvar em…": diálogo Salvar como do Windows; a pasta escolhida vira a pasta das imagens.
+/// Devolve texto vazio quando a pessoa cancela.
 #[tauri::command]
 async fn save_png_as(app: tauri::AppHandle, b64: String, name: String) -> Result<String, String> {
     let bytes = png_bytes(&b64)?;
@@ -209,8 +209,8 @@ async fn save_png_as(app: tauri::AppHandle, b64: String, name: String) -> Result
     Ok(f.to_string_lossy().to_string())
 }
 
-/// "Salvar em arquivo": one profile as a backup file (same format, so Restaurar reads it).
-/// The Save As dialog opens with the profile's name; the folder picked is remembered.
+/// "Salvar em arquivo": um perfil como arquivo de backup (mesmo formato, então o Restaurar lê).
+/// O diálogo Salvar como abre com o nome do perfil; a pasta escolhida fica lembrada.
 #[tauri::command]
 async fn save_profile_as(app: tauri::AppHandle, json: String, name: String) -> Result<String, String> {
     serde_json::from_str::<serde_json::Value>(&json).map_err(|e| e.to_string())?;
@@ -247,7 +247,7 @@ async fn save_profile_as(app: tauri::AppHandle, json: String, name: String) -> R
     Ok(f.to_string_lossy().to_string())
 }
 
-/// Shows a file the user just saved through a Save As dialog (only files in a remembered folder).
+/// Mostra um arquivo que a pessoa acabou de salvar pelo Salvar como (só arquivos de uma pasta lembrada).
 fn remembered_dirs(app: &tauri::AppHandle) -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Ok(f) = data_file(app) {
@@ -260,8 +260,8 @@ fn remembered_dirs(app: &tauri::AppHandle) -> Vec<PathBuf> {
     v
 }
 
-/// Daily automatic backup: one file per day in <backups>\Automático, keeping the 10 newest.
-/// `day` comes as YYYY-MM-DD from the page; returns the file path, or "" when today's exists.
+/// Backup automático diário: um arquivo por dia em <backups>\Automático, mantendo os 10 mais novos.
+/// `day` vem da página como AAAA-MM-DD; devolve o caminho do arquivo, ou "" quando o de hoje já existe.
 #[tauri::command]
 fn auto_backup(app: tauri::AppHandle, json: String, day: String) -> Result<String, String> {
     serde_json::from_str::<serde_json::Value>(&json).map_err(|e| e.to_string())?;
@@ -276,7 +276,7 @@ fn auto_backup(app: tauri::AppHandle, json: String, day: String) -> Result<Strin
         return Ok(String::new());
     }
     fs::write(&f, json.as_bytes()).map_err(|e| e.to_string())?;
-    // keep only the 10 newest automatic backups (names sort by date)
+    // mantém só os 10 backups automáticos mais novos (os nomes ordenam por data)
     let mut all: Vec<PathBuf> = fs::read_dir(&dir)
         .map_err(|e| e.to_string())?
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -289,8 +289,8 @@ fn auto_backup(app: tauri::AppHandle, json: String, day: String) -> Result<Strin
     Ok(f.to_string_lossy().to_string())
 }
 
-/// Opens (or refreshes) the small always-on-top window with the current build.
-// async: on Windows, building a window inside a synchronous command deadlocks the main thread
+/// Abre (ou atualiza) a janelinha sempre por cima com a build atual.
+// async: no Windows, criar uma janela dentro de um comando síncrono trava a thread principal
 #[tauri::command]
 async fn open_mini(app: tauri::AppHandle, state: tauri::State<'_, MiniState>, json: String) -> Result<(), String> {
     serde_json::from_str::<serde_json::Value>(&json).map_err(|e| e.to_string())?;
@@ -314,7 +314,7 @@ async fn open_mini(app: tauri::AppHandle, state: tauri::State<'_, MiniState>, js
         .map_err(|e| e.to_string())
 }
 
-/// Sends the edited build to the mini window when it is open.
+/// Manda a build editada para a mini janela quando ela está aberta.
 #[tauri::command]
 fn update_mini(app: tauri::AppHandle, state: tauri::State<MiniState>, json: String) -> Result<(), String> {
     serde_json::from_str::<serde_json::Value>(&json).map_err(|e| e.to_string())?;
@@ -335,9 +335,9 @@ fn mini_open(app: tauri::AppHandle) -> bool {
     app.get_webview_window("mini").is_some()
 }
 
-/// Interface zoom (native webview zoom). The layout needs 1100x680 CSS px, so the window's
-/// minimum size grows with the zoom; the zoom is capped so that minimum fits the screen.
-/// Returns the zoom actually applied.
+/// Zoom da interface (zoom nativo do webview). O layout precisa de 1100x680 px de CSS, então o tamanho
+/// mínimo da janela cresce com o zoom; o zoom é limitado para esse mínimo caber na tela.
+/// Devolve o zoom realmente aplicado.
 #[tauri::command]
 fn set_zoom(app: tauri::AppHandle, scale: f64) -> Result<f64, String> {
     let w = app.get_webview_window("main").ok_or("janela principal não encontrada")?;
@@ -363,21 +363,21 @@ fn set_zoom(app: tauri::AppHandle, scale: f64) -> Result<f64, String> {
     Ok(z)
 }
 
-/// Global key (works with the game in focus): shows/hides the mini window; if it was
-/// never opened, asks the main window to open it.
+/// Tecla global (funciona com o jogo em foco): mostra/esconde a mini janela; se ela
+/// nunca foi aberta, pede para a janela principal abrir.
 fn toggle_mini(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("mini") {
         if w.is_visible().unwrap_or(false) {
             let _ = w.hide();
         } else {
-            let _ = w.show(); // no focus: the game keeps the keyboard
+            let _ = w.show(); // sem foco: o jogo continua com o teclado
         }
     } else {
         let _ = app.emit_to("main", "mini-hotkey", ());
     }
 }
 
-/// Registers the global key for the mini window ("" turns it off). Only F6..F12.
+/// Registra a tecla global da mini janela ("" desliga). Só F6..F12.
 #[tauri::command]
 fn set_hotkey(app: tauri::AppHandle, key: String) -> Result<(), String> {
     let gs = app.global_shortcut();
@@ -392,7 +392,7 @@ fn set_hotkey(app: tauri::AppHandle, key: String) -> Result<(), String> {
     gs.register(sc).map_err(|e| e.to_string())
 }
 
-/// Goes back to the default images folder (Documents\DBD Builds).
+/// Volta para a pasta padrão de imagens (Documentos\DBD Builds).
 #[tauri::command]
 fn reset_image_folder(app: tauri::AppHandle) -> Result<String, String> {
     let f = image_dir_file(&app)?;
@@ -402,7 +402,7 @@ fn reset_image_folder(app: tauri::AppHandle) -> Result<String, String> {
     Ok(backup_dir(&app)?.to_string_lossy().to_string())
 }
 
-/// Shows a backup in Explorer (only files inside the backup folder).
+/// Mostra um backup no Explorer (só arquivos dentro da pasta de backups).
 #[tauri::command]
 fn reveal_backup(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let dir = backup_dir(&app)?;
@@ -628,7 +628,7 @@ fn main() {
         )
         .manage(MiniState(Mutex::new(String::new())))
         .on_window_event(|w, e| {
-            // closing the main window also closes the mini window (so the app really exits)
+            // fechar a janela principal também fecha a mini janela (para o programa sair de verdade)
             if w.label() == "main" {
                 if let tauri::WindowEvent::Destroyed = e {
                     if let Some(m) = w.app_handle().get_webview_window("mini") {

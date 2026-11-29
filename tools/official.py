@@ -1,11 +1,11 @@
-"""Replace the wiki's rewritten descriptions with the official in-game English text.
+"""Troca as descrições reescritas da wiki pelo texto oficial do jogo em inglês.
 
-Source: data/official/*.json (dbd.tricky.lol API, game text extracted from the client).
-  python tools/official.py <root>
-Reads data/dbd.wiki-backup.json (wiki scrape), writes data/dbd.json with:
-  desc       = official text (tunables filled in, tier values coloured)
-  desc_wiki  = the wiki text it replaced
-and data/official_report.txt listing what changed and what could not be matched.
+Fonte: data/official/*.json (API dbd.tricky.lol, texto do jogo extraído do cliente).
+  python tools/official.py <raiz>
+Lê data/dbd.wiki-backup.json (coleta da wiki) e grava data/dbd.json com:
+  desc       = texto oficial (valores preenchidos, valores de tier coloridos)
+  desc_wiki  = o texto da wiki que foi substituído
+e data/official_report.txt com o que mudou e o que não teve correspondência.
 """
 import json
 import re
@@ -18,23 +18,23 @@ OFF = ROOT / "data" / "official"
 src = json.loads((ROOT / "data" / "dbd.wiki-backup.json").read_text(encoding="utf-8"))
 api = {k: json.loads((OFF / f"{k}.json").read_text(encoding="utf-8")) for k in ("perks", "items", "addons", "offerings")}
 
-TIER = ["#199b1e", "#2f9cd6", "#ac3ee3"]  # tier I / II / III, same colours the app already uses
+TIER = ["#199b1e", "#2f9cd6", "#ac3ee3"]  # tier I / II / III, as mesmas cores que o programa já usa
 KEYWORD = {"DeepWound": "Deep Wound"}
 INPUT = {"ActivatableButton1": "Active Ability button", "ActivatableButton2": "Active Ability 2 button (F)", "UseItem": "Use Item button"}
-# tunables the API references but does not ship (values from the wiki page of the perk)
+# valores que a API cita mas não traz (valores da página da perk na wiki)
 MISSING = {
     ("Sloppy Butcher", "duration"): [70, 80, 90],
     ("Sloppy Butcher", "hemmorhageboost%"): [25],
     ("Windows of Opportunity", "vaultspeed"): [10],
 }
-# names the wiki spells differently from the game (wiki -> game)
+# nomes que a wiki escreve diferente do jogo (wiki -> jogo)
 ALIAS = {"Adi Valente Issue 1": "Adi Valente #1", "Blond Hair": "Blonde Hair", "Grisly Chains": "Grisly Chain",
          "Honey Locust Thorn": "Honey Locust Thorns", "NE-a Parasite": "NE-α Parasite", "Redhead's Pinkie Finger": "Redhead's Pinky Finger",
          "Rules Set No.2": "Rule Set No.2", "Rusted Chains": "Rusted Chain", "Vermilion Webcap": "Vermillion Webcap",
          "Arcane Dousing Rod": "Arcane Dowsing Rod"}
-# Boil Over: the game does not ship the fall height; the wiki only says "drops from height"
+# Boil Over: o jogo não traz a altura da queda; a wiki só diz "drops from height"
 PATCH = {"Boil Over": [(" from at least {Tunable.S13P03.RequiredFallHeight}m", " from a height")]}
-# British (wiki) -> American (game) spelling, for matching names
+# grafia britânica (wiki) -> americana (jogo), para casar os nomes
 SPELL = [("chilli", "chili"), ("favour", "favor"), ("jewellery", "jewelry"), ("mould", "mold"), ("haemat", "hemat"),
          ("fibres", "fibers"), ("sceptre", "scepter"), ("ised", "ized"), ("colour", "color"), ("moulted", "molted"),
          ("judgement", "judgment"), ("theatre", "theater"), ("traveller", "traveler"), ("carburettor", "carburetor"),
@@ -78,11 +78,11 @@ def fill(name, desc, tun):
     h = re.sub(r"\{Tunable\.([^}]*)\}", tunable, desc)
     h = re.sub(r"\{Keyword\.([^}]*)\}", lambda m: f"<i><b>{KEYWORD.get(m.group(1), m.group(1)[:1].upper() + m.group(1)[1:])}</b></i>", h)
     h = re.sub(r"\{Input\.([^}]*)\}", lambda m: f"<b>{INPUT.get(m.group(1), m.group(1))}</b>", h)
-    # a value immediately followed by its unit: keep the unit inside the bold like the game does
+    # um valor seguido da unidade: a unidade fica dentro do negrito, como no jogo
     h = re.sub(r"</b>(%|s|m)(?=[\s.,:;)<]|$)", r"\1</b>", h)
     h = re.sub(r"</span></b>(%|s|m)(?=[\s.,:;)<]|$)", r"</span>\1</b>", h)
     h = h.replace("<br>", "<br/>").replace(" ", " ")
-    # the API glues some sentences together ("charges</b>.<b>Increases", "world.Secret.")
+    # a API gruda algumas frases ("charges</b>.<b>Increases", "world.Secret.")
     h = re.sub(r"\.(?=<b>|<i>|[A-Z])", ". ", h)
     h = re.sub(r"(</b>)(?=[A-Za-z])", r" ", h) if False else h
     return h.strip(), miss
@@ -96,7 +96,7 @@ def quote_of(wiki_html):
 
 report = []
 missing_all = []
-# generic copies of licensed perks: the wiki writes "Identical to <generic>" on the licensed one
+# cópias genéricas de perks licenciadas: a wiki escreve "Identical to <genérica>" na licenciada
 generic_of = {}
 for e in src["perks"]:
     m = re.search(r"Identical to ([^.<]+)", e["desc"])
@@ -136,7 +136,7 @@ for kind in ("perks", "items", "addons", "offerings"):
         e["desc"] = new
         e["_api_name"] = a["name"]
 
-# show the game's name when it differs (spelling) and stays unique; case-only differences keep the wiki form
+# mostra o nome do jogo quando difere (grafia) e continua único; diferença só de maiúsculas mantém a forma da wiki
 for kind in ("perks", "items", "addons", "offerings"):
     cnt = {}
     for e in src[kind]:
@@ -150,7 +150,7 @@ for kind in ("perks", "items", "addons", "offerings"):
             report.append(f"NOME DO JOGO  {kind}: {e['name']} -> {an}")
             e["name_wiki"] = e["name"]
             e["name"] = an
-# killer powers
+# poderes dos killers
 powers = {}
 for v in json.loads((OFF / "items.json").read_text(encoding="utf-8")).values():
     if v.get("type") == "power" and v.get("description"):

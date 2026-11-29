@@ -1,11 +1,11 @@
-"""Build data/dbd.json from the Dead by Daylight Wiki (wiki.gg).
+"""Gera data/dbd.json a partir da Dead by Daylight Wiki (wiki.gg).
 
-Metadata (rarity, which item category or killer an add-on belongs to, owner,
-flags) comes from Module:Datatable/Loadout (saved in data/raw). Descriptions
-and icon file names are rendered by the wiki itself through its own
-Module:Loadout, via the MediaWiki parse API, so they match the wiki pages.
+Metadados (raridade, de qual categoria de item ou killer é cada add-on, dono,
+marcações) vêm do Module:Datatable/Loadout (guardado em data/raw). Descrições
+e nomes dos ícones são renderizados pela própria wiki com o Module:Loadout
+dela, pela API de parse do MediaWiki, então batem com as páginas da wiki.
 
-Usage: python -I tools/scrape.py <project dir>
+Uso: python -I tools/scrape.py <pasta do projeto>
 """
 import json
 import re
@@ -39,14 +39,14 @@ def post(data):
             req = urllib.request.Request(API, data=body, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=90) as r:
                 return json.loads(r.read().decode("utf-8"))
-        except Exception as e:  # network hiccup: back off and retry
-            print("  retry", attempt, e)
+        except Exception as e:  # falha de rede: espera e tenta de novo
+            print("  tentando de novo", attempt, e)
             time.sleep(3 + attempt * 4)
-    raise RuntimeError("API failed")
+    raise RuntimeError("a API falhou")
 
 
 def render(invokes):
-    """Render a list of wikitext snippets; return their HTML in order."""
+    """Renderiza uma lista de trechos de wikitext; devolve o HTML deles em ordem."""
     text = "".join(f'<div class="SEPX">{i}</div>\n{s}\n' for i, s in enumerate(invokes))
     text += f'<div class="SEPX">{len(invokes)}</div>\n'
     d = post({"action": "parse", "contentmodel": "wikitext", "prop": "text", "format": "json",
@@ -63,7 +63,7 @@ KEEP = {"b", "strong", "i", "em", "ul", "ol", "li", "br", "p", "span"}
 
 
 def clean_desc(td):
-    """Turn the wiki description cell into small, safe HTML."""
+    """Transforma a célula de descrição da wiki em HTML pequeno e seguro."""
     for sel in [".iconLink", ".mobileView", ".tooltiptext", "img", "sup", ".effect-wrapper"]:
         for el in td.select(sel):
             el.decompose()
@@ -133,7 +133,7 @@ def main():
     kill_by_id = {k["id"]: k for k in killers if isinstance(k, dict) and "id" in k}
     surv_by_id = {s["id"]: s for s in survivors if isinstance(s, dict) and "id" in s}
 
-    # ---- selection rules (what can be equipped in a loadout today) ----
+    # ---- regras de seleção (o que pode ser equipado numa build hoje) ----
     def item_ok(v):
         return not v.get("unused") and not v.get("deprecated") and v.get("category") not in (0, 4, None)
 
@@ -180,7 +180,7 @@ def main():
             extra = {"role": "S", "category": ITEM_CATS.get(v["itemsCategory"])}
         elif "killer" in v:
             k = kill_by_id.get(v["killer"])
-            if not k:  # killer 0 = all killers (event-only), skip
+            if not k:  # killer 0 = todos os killers (só em evento), pula
                 out["problems"].append(f"addons: {n} killer {v['killer']} unknown, skipped")
                 continue
             extra = {"role": "K", "killer": k["name"]}
@@ -199,7 +199,7 @@ def main():
         if "values" in v:
             extra["values"] = v["values"]
         add("perks", n, v, c_perks, extra)
-        # perk background is tier-based; rarity field is not used for perks
+        # o fundo da perk depende do tier; o campo de raridade não é usado em perks
     for n, v in sel_offs.items():
         role = v.get("charType") or "both"
         add("offerings", n, v, c_offs, {"role": role})
@@ -221,7 +221,7 @@ def main():
     (ROOT / "data" / "dbd.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print({k: len(v) for k, v in out.items() if isinstance(v, list)})
     for p in out["problems"]:
-        print("  PROBLEM", p)
+        print("  PROBLEMA", p)
 
 
 main()

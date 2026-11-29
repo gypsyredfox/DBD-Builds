@@ -1,78 +1,76 @@
 # DBD Builds
 
-Desktop app (Windows, single EXE) for planning and organizing **Dead by Daylight** builds: Survivor and Killer profiles with perks, item or power, add-ons and offering, plus the real sum of every numeric bonus in the loadout.
-
 Aplicativo de desktop (Windows, EXE único) para montar e organizar builds de **Dead by Daylight**: perfis de Sobrevivente e Assassino com perks, item ou poder, add-ons e oferenda, e a soma real de cada bônus numérico da build.
 
 ## Download
 
-Get `DBD-Builds.exe` from the [latest release](../../releases/latest) and run it (no install needed). The app is linked to this repository's releases: it checks on start and every 30 minutes, and when a new version is out it shows a **mandatory** update notice (it cannot be dismissed). **Update now** downloads the new EXE, checks its SHA-256, swaps it in place and restarts. Without internet the app opens normally.
+Baixe o `DBD-Builds.exe` da [última versão](../../releases/latest) e abra (não precisa instalar).
 
-Baixe o `DBD-Builds.exe` da [última versão](../../releases/latest) e abra (não precisa instalar). O programa fica ligado às versões deste repositório: confere ao abrir e a cada 30 minutos e, quando sai uma nova, mostra um aviso **obrigatório** de atualização (não dá para fechar). **Atualizar agora** baixa o EXE novo, confere o SHA-256, troca o arquivo e reinicia. Sem internet o programa abre normal.
+O programa fica ligado às versões publicadas aqui: confere ao abrir e a cada 30 minutos. Quando sai uma versão nova, aparece um aviso **obrigatório** de atualização, com a lista do que mudou. **Atualizar agora** baixa o EXE novo, confere o SHA-256, troca o arquivo e reinicia. Sem internet o programa abre normalmente.
 
-## Features / Funções
+## Funções
 
-- Survivor and Killer builds saved as profiles (tags, character, notes, manual order, batch actions)
-- Real bonus totals per effect (Haste, action speeds, durations...), penalties and non-numeric effects
-- Perk ranking by effect, build comparison, SWF team view
-- Weekly Shrine of Secrets
-- Build exported as an image (3 layouts), profiles saved/restored as files, daily automatic backup
-- Always-on-top mini window with a global hotkey
-- Portuguese (pt-BR) and English interface, colorblind mode, zoom, guided tour and "?" help on every part
+- Builds de Survivor e Killer salvas como perfis (etiquetas, personagem, notas, ordem manual, ações em lote)
+- Soma real dos bônus por efeito (Haste, velocidades de ação, durações...), penalidades e efeitos não numéricos
+- Ranking de peças por efeito, comparação de builds, times SWF
+- Santuário dos Segredos da semana
+- Build exportada como imagem (3 formatos), perfis salvos e restaurados em arquivo, backup automático diário
+- Mini janela sempre por cima, com tecla global
+- Interface em português (pt-BR) e inglês, modo para daltonismo, zoom, tour guiado e ajuda "?" em cada parte
 
-## Stack
+## Tecnologias
 
 - [Tauri 2](https://tauri.app) + Rust (`src/main.rs`)
-- Plain HTML/CSS/JavaScript UI (`ui/`), no framework, no bundler
-- Python scripts that build the game data (`tools/`)
+- Interface em HTML/CSS/JavaScript puro (`ui/`), sem framework e sem bundler
+- Scripts em Python que geram os dados do jogo (`tools/`)
 
-## Game data and images are NOT in the source
+## Dados e imagens do jogo NÃO estão no código
 
-This repository's source tree holds only code (the release EXE embeds the generated data and images). Game data (perks, items, add-ons, offerings, descriptions) and all game images belong to Behaviour Interactive and are not distributed here. They are generated locally from public sources:
+O código-fonte deste repositório tem só o código (o EXE das versões já vem com os dados e as imagens gerados). Os dados do jogo (perks, itens, add-ons, oferendas, descrições) e todas as imagens pertencem à Behaviour Interactive e não são distribuídos aqui. Eles são gerados no seu PC a partir de fontes públicas:
 
-| Step | Command | Output |
-|------|---------|--------|
-| 1. Scrape the wiki | `python -I tools/scrape.py .` then copy `data/dbd.json` to `data/dbd.wiki-backup.json` | `data/dbd.json` |
-| 2. Official in-game text | download the dbd.tricky.lol API JSON into `data/official/`, then `python tools/official.py .` | `data/dbd.json` |
-| 3. Numeric modifiers | `python tools/mods.py .` | `data/dbd.json` |
-| 4. App data | `python tools/gen_data.py .` | `ui/js/data.js`, `ui/js/known.js` |
-| 5. Icons | `python tools/icons.py .` | `ui/img/<kind>/*.webp` |
-| 6. Portraits | `python tools/roster.py .` | `ui/img/roster/`, `ui/js/roster.js` |
-| 7. Theme art | `python tools/uitex.py .` / `python tools/poster.py .` | `ui/img/ui/`, `ui/img/bg/`, posters |
+| Passo | Comando | Resultado |
+|-------|---------|-----------|
+| 1. Coletar a wiki | `python -I tools/scrape.py .` e depois copiar `data/dbd.json` para `data/dbd.wiki-backup.json` | `data/dbd.json` |
+| 2. Texto oficial do jogo | baixar os JSON da API dbd.tricky.lol em `data/official/` e rodar `python tools/official.py .` | `data/dbd.json` |
+| 3. Modificadores numéricos | `python tools/mods.py .` | `data/dbd.json` |
+| 4. Dados do programa | `python tools/gen_data.py .` | `ui/js/data.js`, `ui/js/known.js` |
+| 5. Ícones | `python tools/icons.py .` | `ui/img/<tipo>/*.webp` |
+| 6. Retratos | `python tools/roster.py .` | `ui/img/roster/`, `ui/js/roster.js` |
+| 7. Arte do tema | `python tools/uitex.py .` / `python tools/poster.py .` | `ui/img/ui/`, `ui/img/bg/`, banners |
 
-Sources: [Dead by Daylight Wiki (wiki.gg)](https://deadbydaylight.wiki.gg) and the [dbd.tricky.lol](https://dbd.tricky.lol) API. Check each script's docstring for its exact inputs. Optional pt-BR descriptions: `tools/tr.py` (split / apply / status).
+Fontes: [Dead by Daylight Wiki (wiki.gg)](https://deadbydaylight.wiki.gg) e a API [dbd.tricky.lol](https://dbd.tricky.lol). O começo de cada script explica as entradas exatas. Descrições em pt-BR (opcional): `tools/tr.py` (split / apply / status).
 
-## Build
+## Compilar
 
-Requirements: Rust (stable), Windows 10/11 with WebView2, Python 3 with Pillow and NumPy (for the data tools).
+Requisitos: Rust (estável), Windows 10/11 com WebView2, Python 3 com Pillow e NumPy (para os scripts de dados).
 
 ```powershell
 cargo build --release
 ```
 
-The EXE is `target/release/dbd-builds.exe`; the UI in `ui/` is embedded in it. To work on the UI only, serve `ui/` with any static server (e.g. `python -m http.server 5184 --directory ui`).
+O EXE fica em `target/release/dbd-builds.exe`, com a interface de `ui/` embutida. Para mexer só na interface, sirva a pasta `ui/` com qualquer servidor estático (por exemplo `python -m http.server 5184 --directory ui`).
 
-Tests for the bonus stacking rules: `node tools/test-stack.mjs`.
+Testes das regras de soma dos bônus: `node tools/test-stack.mjs`.
 
-## Environment variables
+## Variáveis de ambiente
 
-- `DBDB_DATA_DIR` - store profiles and backups in this folder instead of the default app data / Documents folders
-- `DBDB_ALLOW_SECOND_INSTANCE=1` - allow a second instance (testing)
-- `DBDB_FAKE_VERSION=x.y.z` - pretend to be another version (testing the in-app update)
+- `DBDB_DATA_DIR` - guarda perfis e backups nesta pasta, em vez das pastas padrão (dados do app / Documentos)
+- `DBDB_ALLOW_SECOND_INSTANCE=1` - permite abrir uma segunda cópia (testes)
+- `DBDB_FAKE_VERSION=x.y.z` - finge ser outra versão (para testar a atualização)
 
-## Releases and in-app update
+## Versões e atualização no programa
 
-The updater (`app_update_check` / `app_update_install` in `src/main.rs`) reads `releases/latest` of this repository and expects two assets: `DBD-Builds.exe` and `DBD-Builds.exe.sha256` (`<sha256>  DBD-Builds.exe`). A release whose tag (`vX.Y.Z`) is higher than the running version triggers the notice.
+O atualizador (`app_update_check` / `app_update_install` em `src/main.rs`) lê `releases/latest` deste repositório e espera dois arquivos: `DBD-Builds.exe` e `DBD-Builds.exe.sha256` (`<sha256>  DBD-Builds.exe`). Uma release com tag (`vX.Y.Z`) maior que a versão em uso faz o aviso aparecer.
 
-To publish a version: copy `.env.example` to `.env` (git-ignored) and fill it in, then run `python tools/release.py X.Y.Z --notes-file notes.md` (`--dry-run` builds and checks without pushing). The notes are shown to every user in the update window ("What's new"): Portuguese first, then an optional `---en---` line and the English part; `- ` lines become a list, `**bold**`, `# subheading`. It builds in a neutral folder with `--remap-path-prefix`, refuses an EXE that contains any `PERSONAL_WORDS` from `.env`, and creates the release.
+Para publicar uma versão: copie `.env.example` para `.env` (ignorado pelo Git), preencha e rode `python tools/release.py X.Y.Z --notes-file notas.md` (`--dry-run` compila e confere sem enviar nada). As notas aparecem para todo mundo na janela de atualização ("O que mudou"): português primeiro, depois uma linha `---en---` e a parte em inglês; linhas com `- ` viram lista, `**negrito**`, `# subtítulo`. O script compila numa pasta neutra com `--remap-path-prefix`, recusa um EXE que tenha qualquer palavra de `PERSONAL_WORDS` do `.env` e cria a release.
 
-## Keeping personal data out
+## Dados pessoais fora do GitHub
 
-- Personal values (accounts, e-mail, words to block) live only in `.env`, listed in `.gitignore`.
-- `tools/check_personal.py` scans staged files, commit messages and binaries for those words. Install it as git hooks: `pre-commit` runs `python tools/check_personal.py --staged`, `commit-msg` runs `python tools/check_personal.py --msg "$1"`.
+- Valores pessoais (contas, e-mail, palavras a bloquear) ficam só no `.env`, que está no `.gitignore`.
+- `tools/check_personal.py` procura essas palavras nos arquivos do commit, na mensagem do commit e em binários. Instale como hooks do Git: `pre-commit` roda `python tools/check_personal.py --staged` e `commit-msg` roda `python tools/check_personal.py --msg "$1"`.
 
-## License
+## Licença
 
-Code: [MIT](LICENSE). Fonts: see [THIRD_PARTY.md](THIRD_PARTY.md).
+Código: [MIT](LICENSE) (texto oficial em inglês; tradução em [LICENCA.md](LICENCA.md)). Fontes: veja [TERCEIROS.md](TERCEIROS.md).
 
-Dead by Daylight is a trademark of Behaviour Interactive Inc. This is an unofficial fan project, not affiliated with or endorsed by Behaviour Interactive.
+Dead by Daylight é marca registrada da Behaviour Interactive Inc. Este é um projeto de fã, não oficial, sem ligação com a Behaviour Interactive nem aprovação dela.

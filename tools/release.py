@@ -4,6 +4,10 @@
   python tools/release.py 1.2.0 --notes-file notes.txt
   add --dry-run to build and check only (nothing is pushed)
 
+The notes are shown in the app's mandatory update window ("What's new"). Format:
+Portuguese first, then an optional line "---en---" and the English part; lines
+starting with "- " become list items, "**text**" is bold, "# title" a subheading.
+
 Reads .env (git-ignored, see .env.example): GH_PUBLISH_ACCOUNT, GH_DEFAULT_ACCOUNT,
 GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, BUILD_DIR, PERSONAL_WORDS and optionally COPY_EXE_TO.
 
@@ -72,7 +76,9 @@ def main():
         notes = Path(a[a.index("--notes-file") + 1]).read_text(encoding="utf-8").strip()
     else:
         rest = [x for x in a[1:] if not x.startswith("--")]
-        notes = rest[0] if rest else f"DBD Builds {ver}"
+        notes = rest[0] if rest else ""
+    if not notes.strip():
+        sys.exit("write what changed: the notes are shown to every user in the update window")
     env_file = load_env()
     need = ["GH_PUBLISH_ACCOUNT", "GH_DEFAULT_ACCOUNT", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "BUILD_DIR", "PERSONAL_WORDS"]
     miss = [k for k in need if not env_file.get(k)]

@@ -1268,7 +1268,6 @@ function settingsBody() {
       <select class="field" id="set-hk">${HOTKEYS.map((k) => `<option value="${k}" ${k === hk ? "selected" : ""}>${k || "Desligada"}</option>`).join("")}</select></div>
     ${row("set-patch", pr.patchCheck !== false, "Avisar quando o jogo tiver novidades", "Confere uma vez por dia, sem baixar nem aplicar nada, e acende o ! no ícone de atualizar.")}
     ${row("set-bak", pr.autoBackup !== false, "Backup automático diário", "Guarda uma cópia de todos os perfis por dia em Documentos › DBD Builds › Automático (os 10 mais recentes).")}
-    ${row("set-appupd", pr.appUpdate !== false, "Avisar quando sair versão nova do programa", "Confere ao abrir e a cada hora. Nada é baixado sem você clicar em Baixar.")}
     <div class="set-row"><span class="set-tx"><b>Versão do programa</b><small class="no-tr">${esc(appVer || "?")}</small></span>
       <button class="btn" data-appupd>Procurar atualização agora</button></div>
     <div class="set-row"><span class="set-tx"><b>Tamanho da interface</b><small>Também nos botões − e + ao lado das bandeiras (Ctrl −, Ctrl +, Ctrl 0).</small></span>
@@ -1284,7 +1283,6 @@ async function settingChanged(t) {
   else if (t.id === "set-hk") { pr.hotkey = t.value; await applyHotkey(); toast(t.value ? `Tecla da mini janela: ${t.value}.` : "Tecla da mini janela desligada."); }
   else if (t.id === "set-patch") { pr.patchCheck = t.checked; if (!t.checked) { pr.updNotice = null; renderNav(); } }
   else if (t.id === "set-bak") pr.autoBackup = t.checked;
-  else if (t.id === "set-appupd") pr.appUpdate = t.checked;
   else return false;
   await saveStore();
   return true;
@@ -1331,62 +1329,93 @@ async function patchNotice() {
   } catch { /* sem internet: tenta de novo na próxima abertura */ }
 }
 
-/* ───────────── atualização do programa (GitHub Releases) ───────────── */
-let updSnooze = null; // versão adiada com "Agora não" (vale até fechar o programa)
+/* ───────────── atualização do programa (GitHub Releases) ─────────────
+   Versão nova publicada = aviso OBRIGATÓRIO: não fecha com Esc, clique fora ou X.
+   Só some quando o programa atualiza (ou quando a pessoa fecha o programa). */
 let updOpen = false;
 async function checkAppUpdate(manual) {
   if (!invoke || updOpen) return;
-  if (!manual && (store.prefs.appUpdate === false || document.querySelector(".tour"))) return;
   let r;
   try { r = await invoke("app_update_check"); }
-  catch (e) { if (manual) toast("Não consegui procurar atualização: " + e); return; }
+  catch (e) { if (manual) toast("Não consegui procurar atualização: " + e); return; } // sem internet: o programa segue normal
   if (!r.newer) { if (manual) toast(`Você já está na versão mais nova (${r.current}).`); return; }
-  if (!manual && updSnooze === r.latest) return;
   updOpen = true;
-  const notes = String(r.notes || "").trim();
-  const mb = r.size ? ` (${(r.size / 1048576).toFixed(1).replace(".", ",")} MB)` : "";
-  const go = await modal({
-    title: "Nova versão do DBD Builds", w: 540, help: "appupdate",
-    body: `<p class="dlg-text upd-lead">A versão ${esc(r.latest)} está disponível${mb}. Você está usando a ${esc(r.current)}.</p>`
-      + (notes ? `<div class="upd-notes no-tr">${esc(notes.slice(0, 1500)).replace(/\n/g, "<br>")}</div>` : "")
-      + `<p class="dlg-text">Clique em <b>Baixar</b>: o programa baixa a versão nova, troca o arquivo e reinicia sozinho. Seus perfis continuam onde estão.</p>`,
-    actions: [
-      { label: "Agora não", cls: "ghost", value: () => null },
-      { label: "Baixar", cls: "primary", def: true, value: () => "go" },
-    ],
-  });
-  if (go !== "go") { updSnooze = r.latest; updOpen = false; return; }
-  if (!(await confirmLeave())) { updOpen = false; return; }
-  await installAppUpdate(r);
-  updOpen = false;
+  mandatoryUpdate(r);
 }
-async function installAppUpdate(r) {
+/** Novidades da release como HTML. Texto da release: parte em português, depois
+    uma linha "---en---" e a parte em inglês (opcional). Linhas com "-", "*" ou "•"
+    viram itens de lista; "**texto**" fica em negrito; títulos "#" viram subtítulos. */
+function releaseNotes(body) {
+  let t = String(body || "").replace(/\r/g, "").trim();
+  if (!t) return "";
+  const parts = t.split(/^\s*-{3}\s*en\s*-{3}\s*$/im);
+  t = (I18N.lang === "en" && parts[1] ? parts[1] : parts[0]).trim().slice(0, 3000);
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+  let html = "", list = false;
+  for (const raw of t.split("\n")) {
+    const line = raw.trim();
+    const item = line.match(/^[-*•]\s+(.*)$/);
+    if (item) { if (!list) { html += "<ul>"; list = true; } html += `<li>${inline(item[1])}</li>`; continue; }
+    if (list) { html += "</ul>"; list = false; }
+    if (!line) continue;
+    const h = line.match(/^#{1,4}\s+(.*)$/);
+    html += h ? `<h5>${inline(h[1])}</h5>` : `<p>${inline(line)}</p>`;
+  }
+  return html + (list ? "</ul>" : "");
+}
+function mandatoryUpdate(r) {
   const layer = $("#layer");
   const veil = document.createElement("div");
-  veil.className = "veil";
+  veil.className = "veil upd-veil";
   const m = document.createElement("div");
   m.className = "modal upd-modal";
-  m.style.setProperty("--w", "460px");
-  m.innerHTML = `<div class="modal-head"><h3>Atualizando o DBD Builds</h3></div><div class="modal-body">
-    <p class="dlg-text upd-msg">Baixando a versão ${esc(r.latest)}…</p>
-    <div class="upd-bar"><i></i></div><p class="upd-num no-tr">0%</p></div>`;
-  layer.append(veil, m);
-  const bar = m.querySelector(".upd-bar i"), num = m.querySelector(".upd-num");
-  const un = await tauri.event.listen("app-update-progress", (e) => {
-    const { got, total } = e.payload || {};
-    const p = total ? Math.min(100, Math.round((got / total) * 100)) : 0;
-    bar.style.width = p + "%";
-    num.textContent = total ? `${p}% · ${(got / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB` : `${(got / 1048576).toFixed(1)} MB`;
-    if (p >= 100) m.querySelector(".upd-msg").textContent = tr("Conferindo e reiniciando…");
+  m.setAttribute("role", "alertdialog");
+  m.setAttribute("aria-modal", "true");
+  m.style.setProperty("--w", "540px");
+  // trava o teclado do resto do programa enquanto o aviso estiver aberto
+  const block = (e) => { if (!m.contains(e.target) || e.key === "Escape") { e.stopPropagation(); if (e.key !== "Tab") e.preventDefault(); } };
+  window.addEventListener("keydown", block, true);
+  const notes = releaseNotes(r.notes);
+  const mb = r.size ? ` (${(r.size / 1048576).toFixed(1).replace(".", ",")} MB)` : "";
+  const ask = () => {
+    m.innerHTML = `<div class="modal-head"><h3>Nova versão do DBD Builds${helpBtn("appupdate")}</h3></div><div class="modal-body">
+      <p class="dlg-text upd-lead">A versão ${esc(r.latest)} está disponível${mb}. Você está usando a ${esc(r.current)}.</p>`
+      + (notes ? `<h4 class="upd-h">O que mudou na versão ${esc(r.latest)}</h4><div class="upd-notes no-tr">${notes}</div>` : "")
+      + `<p class="dlg-text">Para continuar usando o programa, atualize agora. Ele baixa a versão nova, troca o arquivo e reinicia sozinho. Seus perfis continuam onde estão.</p></div>
+      <div class="modal-foot"><button class="btn primary" data-upd="go">Atualizar agora</button></div>`;
+    m.querySelector("[data-upd=go]").focus();
+  };
+  const fail = (err) => {
+    m.innerHTML = `<div class="modal-head"><h3>A atualização não deu certo</h3></div><div class="modal-body">
+      <p class="dlg-text no-tr">${esc(String(err))}</p><p class="dlg-text">Nada foi alterado. Confira a internet e tente de novo.</p></div>
+      <div class="modal-foot"><button class="btn ghost" data-upd="quit">Fechar o programa</button><button class="btn primary" data-upd="go">Tentar de novo</button></div>`;
+  };
+  const go = async () => {
+    m.innerHTML = `<div class="modal-head"><h3>Atualizando o DBD Builds</h3></div><div class="modal-body">
+      <p class="dlg-text upd-msg">Baixando a versão ${esc(r.latest)}…</p>
+      <div class="upd-bar"><i></i></div><p class="upd-num no-tr">0%</p></div>`;
+    const bar = m.querySelector(".upd-bar i"), num = m.querySelector(".upd-num");
+    const un = await tauri.event.listen("app-update-progress", (e) => {
+      const { got, total } = e.payload || {};
+      const p = total ? Math.min(100, Math.round((got / total) * 100)) : 0;
+      bar.style.width = p + "%";
+      num.textContent = total ? `${p}% · ${(got / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB` : `${(got / 1048576).toFixed(1)} MB`;
+      if (p >= 100) m.querySelector(".upd-msg").textContent = tr("Conferindo e reiniciando…");
+    });
+    try {
+      if (isDirty()) await saveDraft(); // a build aberta é salva antes de reiniciar
+      await saveStore();
+      await invoke("app_update_install"); // sucesso: o programa fecha e abre a versão nova
+    } catch (e) { un(); fail(e); }
+  };
+  m.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-upd]");
+    if (!b) return;
+    if (b.dataset.upd === "go") go();
+    else if (b.dataset.upd === "quit") tauri.window.getCurrentWindow().close();
   });
-  try {
-    await saveStore();
-    await invoke("app_update_install"); // em caso de sucesso o programa fecha e abre a versão nova
-  } catch (e) {
-    un();
-    veil.remove(); m.remove();
-    await modal({ title: "A atualização não deu certo", body: `<p class="dlg-text">${esc(String(e))}</p><p class="dlg-text">Nada foi alterado: você continua na versão atual.</p>`, actions: [{ label: "Fechar", cls: "primary", def: true, value: () => null }] });
-  }
+  ask();
+  layer.append(veil, m);
 }
 
 const TOURICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20.6 11.4-2.9 6.3-6.3 2.9 2.9-6.3z" fill="currentColor"/><circle cx="16" cy="16" r="1.4" fill="#141417"/><path d="M16 2.5v3M16 26.5v3M2.5 16h3M26.5 16h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
@@ -2406,5 +2435,5 @@ applyCb();
 applyHotkey();
 autoBackup();
 setTimeout(patchNotice, 4000);
-setTimeout(() => checkAppUpdate(false), 6000);
-setInterval(() => checkAppUpdate(false), 60 * 60 * 1000);
+checkAppUpdate(false); // ao abrir: versão nova no GitHub = aviso obrigatório
+setInterval(() => checkAppUpdate(false), 30 * 60 * 1000); // e a cada 30 min com o programa aberto

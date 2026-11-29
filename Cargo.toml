@@ -1,6 +1,6 @@
 [package]
 name = "dbd-builds"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2021"
 description = "DBD Builds - perfis de builds de Dead by Daylight"
 

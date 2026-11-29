@@ -6,9 +6,9 @@ Aplicativo de desktop (Windows, EXE único) para montar e organizar builds de **
 
 ## Download
 
-Get `DBD-Builds.exe` from the [latest release](../../releases/latest) and run it (no install needed). The app checks this repository's releases on start and every hour; when a new version is out it shows a notice with a **Download** button that downloads it, checks its SHA-256, swaps the EXE and restarts.
+Get `DBD-Builds.exe` from the [latest release](../../releases/latest) and run it (no install needed). The app is linked to this repository's releases: it checks on start and every 30 minutes, and when a new version is out it shows a **mandatory** update notice (it cannot be dismissed). **Update now** downloads the new EXE, checks its SHA-256, swaps it in place and restarts. Without internet the app opens normally.
 
-Baixe o `DBD-Builds.exe` da [última versão](../../releases/latest) e abra (não precisa instalar). O programa confere as versões deste repositório ao abrir e a cada hora; quando sai uma nova, aparece um aviso com o botão **Baixar**, que baixa, confere o SHA-256, troca o EXE e reinicia.
+Baixe o `DBD-Builds.exe` da [última versão](../../releases/latest) e abra (não precisa instalar). O programa fica ligado às versões deste repositório: confere ao abrir e a cada 30 minutos e, quando sai uma nova, mostra um aviso **obrigatório** de atualização (não dá para fechar). **Atualizar agora** baixa o EXE novo, confere o SHA-256, troca o arquivo e reinicia. Sem internet o programa abre normal.
 
 ## Features / Funções
 
@@ -64,7 +64,7 @@ Tests for the bonus stacking rules: `node tools/test-stack.mjs`.
 
 The updater (`app_update_check` / `app_update_install` in `src/main.rs`) reads `releases/latest` of this repository and expects two assets: `DBD-Builds.exe` and `DBD-Builds.exe.sha256` (`<sha256>  DBD-Builds.exe`). A release whose tag (`vX.Y.Z`) is higher than the running version triggers the notice.
 
-To publish a version: copy `.env.example` to `.env` (git-ignored) and fill it in, then run `python tools/release.py X.Y.Z "what changed"` (`--dry-run` builds and checks without pushing). It builds in a neutral folder with `--remap-path-prefix`, refuses an EXE that contains any `PERSONAL_WORDS` from `.env`, and creates the release.
+To publish a version: copy `.env.example` to `.env` (git-ignored) and fill it in, then run `python tools/release.py X.Y.Z --notes-file notes.md` (`--dry-run` builds and checks without pushing). The notes are shown to every user in the update window ("What's new"): Portuguese first, then an optional `---en---` line and the English part; `- ` lines become a list, `**bold**`, `# subheading`. It builds in a neutral folder with `--remap-path-prefix`, refuses an EXE that contains any `PERSONAL_WORDS` from `.env`, and creates the release.
 
 ## Keeping personal data out
 

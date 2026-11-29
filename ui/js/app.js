@@ -1,0 +1,2343 @@
+// DBD Builds — perfis de builds de Dead by Daylight (Survivor / Killer)
+import DBD from "./data.js";
+import { combine, naiveSum, fmtPct, drWeight } from "./stack.js";
+import STATS_PT from "./stats_pt.js";
+import KNOWN from "./known.js";
+import { HELP, helpBtn } from "./help.js";
+import { startTour } from "./tour.js";
+import ROSTER from "./roster.js";
+import { I18N, tr, translateDom, watch, missing, untranslated } from "./i18n.js";
+import { realEffect, warningsOf, TAGS, tagsOf, encodeBuild, decodeBuild, checkUpdate, mergeExtra, itemResource, pendingTranslations, parseTranslations, quickCheck } from "./extras.js";
+
+const tauri = window.__TAURI__;
+const invoke = tauri ? tauri.core.invoke : null;
+// dados baixados por "Atualizar dados do jogo" (novos itens/perks/killers e textos alterados)
+let EXTRA = null; // conteúdo de dados-extra.json (para manter as traduções ao atualizar de novo)
+try {
+  const raw = invoke ? await invoke("load_extra") : localStorage.getItem("dbdb-extra");
+  if (raw) { EXTRA = JSON.parse(raw); mergeExtra(DBD, EXTRA); }
+} catch (e) { console.warn("dados extras ignorados:", e); }
+async function saveExtra(x) {
+  if (invoke) await invoke("save_extra", { json: JSON.stringify(x) });
+  else localStorage.setItem("dbdb-extra", JSON.stringify(x));
+}
+for (const [kind, ic] of [["perks", "perks"], ["items", "items"], ["addons", "addons"], ["offerings", "offerings"], ["killers", "killer"]]) {
+  for (const e of DBD[kind]) if (!e.img) e.img = `img/ui/${ic}.webp`;
+}
+// 8. idioma: guarda o texto pt-BR para alternar com o oficial em inglês
+for (const kind of ["perks", "items", "addons", "offerings"]) for (const e of DBD[kind]) e.desc_pt = e.desc;
+for (const k of DBD.killers) k.powerDesc_pt = k.powerDesc;
+window.__i18nMissing = missing; window.__i18nAll = untranslated;
+function swapTexts() {
+  const en = I18N.lang === "en";
+  for (const kind of ["perks", "items", "addons", "offerings"]) for (const e of DBD[kind]) e.desc = en ? e.desc_en || e.desc_pt : e.desc_pt;
+  for (const k of DBD.killers) k.powerDesc = en ? k.powerDesc_en || k.powerDesc_pt : k.powerDesc_pt;
+}
+const FLAG_BR = `<svg viewBox="0 0 28 20"><rect width="28" height="20" fill="#009b3a"/><path d="M14 2.2 25.6 10 14 17.8 2.4 10z" fill="#fedf00"/><circle cx="14" cy="10" r="4.6" fill="#002776"/><path d="M9.6 9.1c3-.9 6.2-.6 8.8.8" stroke="#fff" stroke-width=".8" fill="none"/></svg>`;
+const FLAG_US = `<svg viewBox="0 0 28 20"><rect width="28" height="20" fill="#fff"/>${[0, 2, 4, 6, 8, 10, 12].map((i) => `<rect y="${i * 20 / 13}" width="28" height="${20 / 13}" fill="#b22234"/>`).join("")}<rect width="12" height="${20 * 7 / 13}" fill="#3c3b6e"/>${[1, 3, 5, 7, 9].map((y) => [1.5, 4, 6.5, 9, 11].map((x) => `<circle cx="${x}" cy="${y * 1.02}" r=".45" fill="#fff"/>`).join("")).join("")}</svg>`;
+function renderLang() {
+  let box = document.querySelector(".tb-lang");
+  if (!box) { box = document.createElement("div"); box.className = "tb-lang no-tr"; document.querySelector(".tb-win").before(box); }
+  const zp = Math.round((store.prefs && store.prefs.zoom || 1) * 100);
+  box.innerHTML = `<span class="tb-zoom"><button data-zoom="-1" title="${tr("Diminuir a interface (Ctrl -)")}" aria-label="${tr("Diminuir a interface")}">−</button><button data-zoom="0" class="zv" title="${tr("Tamanho da interface: voltar a 100 % (Ctrl 0)")}">${zp}%</button><button data-zoom="1" title="${tr("Aumentar a interface (Ctrl +)")}" aria-label="${tr("Aumentar a interface")}">+</button></span><button class="flag ${I18N.lang === "pt" ? "on" : ""}" data-lang="pt" title="Português (Brasil)" aria-label="Português (Brasil)">${FLAG_BR}</button><button class="flag ${I18N.lang === "en" ? "on" : ""}" data-lang="en" title="English" aria-label="English">${FLAG_US}</button>`;
+}
+async function setLang(l) {
+  if (l === I18N.lang) return;
+  I18N.lang = l;
+  store.prefs.lang = l;
+  saveStore();
+  document.documentElement.lang = l === "en" ? "en" : "pt-BR";
+  swapTexts();
+  // the page was built in pt-BR: rebuild it so every text is rendered fresh, then translate
+  document.querySelectorAll("#layer > *").forEach((x) => x.remove());
+  renderLang();
+  render();
+  translateDom(document.body);
+}
+
+// nomes sem acento, como aparecem no jogo (Deja Vu, Coup de Grace, Onryo, Zori)
+const deaccent = (s) => typeof s === "string" ? s.normalize("NFD").replace(/[\u0300-\u036f]/g, "") : s;
+// busca ignora acentos e maiúsculas
+const fold = (s) => deaccent(String(s ?? "")).toLowerCase();
+for (const kind of ["items", "addons", "perks", "offerings", "killers"]) {
+  for (const e of DBD[kind]) for (const f of ["name", "killer", "owner", "power"]) if (e[f]) e[f] = deaccent(e[f]);
+}
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+/* ───────────── data indexes ───────────── */
+const byName = {};
+for (const kind of ["items", "addons", "perks", "offerings"]) {
+  byName[kind] = new Map(DBD[kind].map((e) => [e.name, e]));
+  // old wiki spelling (Chilli, Mouldy...) keeps resolving for profiles saved before the switch to the game's names
+  for (const e of DBD[kind]) if (e.name_wiki && !byName[kind].has(deaccent(e.name_wiki))) byName[kind].set(deaccent(e.name_wiki), e);
+}
+const killers = new Map(DBD.killers.map((k) => [k.name, k]));
+
+const CAT_PT = {
+  Toolboxes: "Caixas de ferramentas", "Med-Kits": "Kits médicos", Flashlights: "Lanternas",
+  Maps: "Mapas", Keys: "Chaves", "Fog Vials": "Frascos de névoa", Firecrackers: "Fogos de artifício",
+};
+const RAR_PT = { common: "Comum", uncommon: "Incomum", rare: "Raro", "very-rare": "Muito raro", visceral: "Visceral", event: "Evento", limited: "Limitado", unused: "—" };
+const TIER_BG = ["uncommon-perk-bg", "rare-perk-bg", "very-rare-perk-bg"];
+const STAT_PT = {
+  "repair speed": "Velocidade de reparo", "healing speed": "Velocidade de cura",
+  "altruistic healing speed": "Velocidade de cura altruísta", "self-healing speed": "Velocidade de autocura",
+  haste: "Haste (velocidade de movimento)", hindered: "Hindered (lentidão)",
+  "hindered (on the other side)": "Hindered aplicado ao adversário", "haste (on the other side)": "Haste aplicado a outros",
+  "sabotage speed": "Velocidade de sabotagem", "vaulting speed": "Velocidade de salto",
+  "item efficiency": "Eficiência do item", "aim accuracy": "Precisão da mira",
+  "depletion rate": "Taxa de consumo", "beam brightness": "Brilho do feixe",
+  "blindness duration": "Duração da cegueira", "cleansing speed": "Velocidade de purificação",
+  "blessing speed": "Velocidade de bênção", "unhooking speed": "Velocidade de desenganchar",
+  "recovery speed": "Velocidade de recuperação", "luck": "Sorte",
+  "movement speed": "Velocidade de movimento", "action speed": "Velocidade de ação",
+  "exit gate opening speed": "Velocidade de abrir portões", "chest searching speed": "Velocidade de vasculhar baús",
+  "breaking speed": "Velocidade de quebrar", "damaging speed": "Velocidade de danificar geradores",
+  "mending speed": "Velocidade de remendar (Mend)", "wiggling speed": "Velocidade de se debater",
+  "carrying speed": "Velocidade carregando Survivor", "terror radius": "Raio de terror",
+  "skill check bonus progression": "Progresso bônus de Skill Check", "all healing speeds": "Todas as velocidades de cura",
+  "beam reach": "Alcance do feixe", "beam width": "Largura do feixe",
+  "battery depletion rate": "Consumo da bateria", "recharge rate": "Taxa de recarga",
+};
+Object.assign(STAT_PT, STATS_PT);
+const STAT_IC = [[/hinder/, "se-hindered"], [/haste|movement|speed during|turn rate/, "se-haste"], [/exhaust/, "se-exhausted"], [/repair/, "se-repairing"], [/sabotag/, "se-sabotaging"],
+  [/heal|recover/, "se-healing"], [/skill check/, "se-skillCheckProbability"], [/vault/, "window"], [/aura|reveal/, "auras"], [/luck/, "se-luck"],
+  [/terror|lullaby/, "terror"], [/blind/, "se-vision"], [/bleed/, "se-bleeding"], [/totem|cleans|bless/, "se-cleansing"], [/hook|struggle/, "hook"],
+  [/chest|search/, "chests"], [/unhook|rescue/, "unhook"], [/item|charge|beam|toolbox|efficien/, "items"], [/recharge|power|cooldown|stalk|cloak|phase|rush|trap|range/, "se-expertise"],
+  [/progress|action/, "se-progressionSpeed"], [/gate|exit/, "exit"]];
+const statIcon = (s) => { const k = String(s).toLowerCase(); const m = STAT_IC.find(([re]) => re.test(k)); return `<img class="st-ic" src="${UIC(m ? m[1] : "skills")}" alt="">`; };
+const statName = (s) => (I18N.lang === "en" ? null : STAT_PT[s]) || s.charAt(0).toUpperCase() + s.slice(1);
+
+/* ───────────── persistence ───────────── */
+let store = { v: 1, profiles: [] };
+async function loadStore() {
+  try {
+    const raw = invoke ? await invoke("load_data") : localStorage.getItem("dbdb");
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d && Array.isArray(d.profiles)) {
+        // perfis antigos podem ter nomes com acento (Déjà Vu): converte para o nome do jogo
+        for (const pr of d.profiles) for (const k of ["killer", "item", "offering"]) pr[k] = deaccent(pr[k]);
+        for (const pr of d.profiles) for (const k of ["addons", "perks"]) if (Array.isArray(pr[k])) pr[k] = pr[k].map(deaccent);
+        for (const pr of d.profiles) if (pr.off) pr.off = Object.fromEntries(Object.entries(pr.off).map(([k, v]) => [deaccent(k), v]));
+        // wiki spelling -> game name (Barbecue & Chilli -> Barbecue & Chili)
+        const canon = (kind, n) => (n && byName[kind].get(n) ? byName[kind].get(n).name : n);
+        for (const pr of d.profiles) {
+          pr.item = canon("items", pr.item); pr.offering = canon("offerings", pr.offering);
+          if (Array.isArray(pr.addons)) pr.addons = pr.addons.map((n) => canon("addons", n));
+          if (Array.isArray(pr.perks)) pr.perks = pr.perks.map((n) => canon("perks", n));
+        }
+        store = d;
+      }
+    }
+  } catch (e) {
+    toast("Não consegui ler os perfis salvos: " + e);
+  }
+}
+function storeDefaults() {
+  store.owned ||= { perks: [], killers: [] };
+  store.prefs ||= { sort: "recent" };
+  store.teams ||= [];
+  for (const p of store.profiles) { p.notes ??= ""; p.pinned ??= false; p.tags ??= []; p.char ??= null; }
+}
+async function saveStore() {
+  const json = JSON.stringify(store);
+  if (invoke) await invoke("save_data", { json });
+  else localStorage.setItem("dbdb", json);
+}
+
+/* ───────────── state ───────────── */
+const blank = (role) => ({
+  id: uid(), role, name: "", tags: [], char: null, killer: null, item: null, addons: [null, null], offering: null,
+  perks: [null, null, null, null], tiers: [3, 3, 3, 3], off: {}, updated: 0, notes: "", pinned: false,
+});
+const ui = {
+  role: null,        // "S" | "K"
+  view: "home",      // home | list | build
+  draft: null,       // profile being edited (copy)
+  savedJson: "",     // to detect unsaved changes
+  slot: null,        // active slot key
+  search: "",
+  filter: "all",
+  tag: null,         // filtro por função
+  ownedOnly: false,  // só perks/killers marcados como meus
+  undo: [], redo: [],
+  locks: new Set(),  // espaços travados na build aleatória
+  listQ: "",         // busca na lista de perfis
+  listTag: null,     // etiqueta escolhida na lista
+  sel: null,         // 9. perfis selecionados (modo seleção) ou null
+  teamId: null,      // 2. time aberto
+  rankStat: null, rankKinds: null,
+  status: null,      // filtro por estado no inventário
+};
+// desfazer / refazer (Ctrl+Z / Ctrl+Y): guarda o rascunho antes de cada mudança
+function pushUndo() {
+  if (!ui.draft) return;
+  ui.undo.push(JSON.stringify(ui.draft));
+  if (ui.undo.length > 100) ui.undo.shift();
+  ui.redo = [];
+}
+function undoRedo(back) {
+  const from = back ? ui.undo : ui.redo, to = back ? ui.redo : ui.undo;
+  if (!ui.draft || !from.length) { toast(back ? "Nada para desfazer." : "Nada para refazer."); return; }
+  to.push(JSON.stringify(ui.draft));
+  ui.draft = JSON.parse(from.pop());
+  renderBuilder();
+}
+const owned = (kind) => new Set((store.owned && store.owned[kind]) || []);
+const isDirty = () => ui.draft && JSON.stringify(ui.draft) !== ui.savedJson;
+
+/* ───────────── small UI helpers ───────────── */
+function toast(msg) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.innerHTML = `<span class="t-dot"></span><span>${esc(msg)}</span>`;
+  $("#toasts").append(t);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 230); }, 2600);
+}
+function modal({ title, body, actions, w, help }) {
+  return new Promise((resolve) => {
+    const layer = $("#layer");
+    const veil = document.createElement("div");
+    veil.className = "veil";
+    const m = document.createElement("div");
+    m.className = "modal";
+    if (w) m.style.setProperty("--w", w + "px");
+    m.innerHTML = `<div class="modal-head"><h3>${esc(title)}${help ? helpBtn(help) : ""}</h3></div><div class="modal-body">${body}</div>
+      <div class="modal-foot">${actions.map((a, i) => `<button class="btn ${a.cls || ""}" data-i="${i}">${esc(a.label)}</button>`).join("")}</div>`;
+    const close = (val) => {
+      veil.classList.add("out"); m.classList.add("out");
+      document.removeEventListener("keydown", onKey);
+      setTimeout(() => { veil.remove(); m.remove(); }, 180);
+      resolve(val);
+    };
+    const onKey = (e) => {
+      if (layer.lastElementChild !== m) return; // another window is open on top
+      if (e.key === "Escape") close(null);
+      if (e.key === "Enter") { const d = actions.findIndex((a) => a.def); if (d >= 0) { e.preventDefault(); close(actions[d].value(m)); } }
+    };
+    m.addEventListener("click", (e) => {
+      const v = e.target.closest("[data-mval]"); if (v) return close(v.dataset.mval); // picker grids
+      const b = e.target.closest("[data-i]"); if (b) close(actions[+b.dataset.i].value(m));
+    });
+    veil.addEventListener("click", () => close(null));
+    document.addEventListener("keydown", onKey);
+    layer.append(veil, m);
+    const f = m.querySelector("input"); if (f) setTimeout(() => { f.focus(); f.select(); }, 30);
+  });
+}
+async function askName(current = "") {
+  return modal({
+    title: current ? "Renomear perfil" : "Novo perfil",
+    body: `<label class="lab">Nome do perfil</label><input class="field" id="pname" maxlength="60" value="${esc(current)}" placeholder="Ex.: Gen rush, Suporte, Anti-túnel…">`,
+    actions: [
+      { label: "Cancelar", cls: "ghost", value: () => null },
+      { label: current ? "Salvar nome" : "Criar perfil", cls: "primary", def: true, value: (m) => (m.querySelector("#pname").value.trim() || "Sem nome") },
+    ],
+  });
+}
+
+/* ───────────── tiles ───────────── */
+const IMG = (p) => (p ? p : "");
+function bgFor(kind, e, tier) {
+  if (kind === "perks") return `img/bg/${TIER_BG[(tier || 3) - 1]}.webp`;
+  const r = e.rarity === "unused" ? "common" : e.rarity;
+  if (kind === "offerings") return `img/bg/${r === "limited" ? "rare" : r}-offering-bg.webp`;
+  return `img/bg/${r}-item-bg.webp`; // items and add-ons share the square background, as in game
+}
+function tile(kind, e, tier) {
+  if (!e) return "";
+  const cls = { perks: "perk", items: "item", addons: "addon", offerings: "offering" }[kind];
+  return `<span class="tile ${cls}"><img class="bg" src="${bgFor(kind, e, tier)}" alt=""><img class="ic" src="${IMG(e.img)}" alt="" loading="lazy" decoding="async"></span>`;
+}
+function killerTile(k) {
+  return `<span class="tile killer"><img class="ic" src="${IMG(k.img)}" alt="" loading="lazy"></span>`;
+}
+
+/* ───────────── rail ───────────── */
+function profilesOf(role) {
+  const by = { recent: (a, b) => (b.updated || 0) - (a.updated || 0), old: (a, b) => (a.updated || 0) - (b.updated || 0),
+    name: (a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"),
+    manual: (a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || (b.updated || 0) - (a.updated || 0) }[(store.prefs && store.prefs.sort) || "recent"];
+  return store.profiles.filter((p) => p.role === role).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || by(a, b));
+}
+function renderRail() {
+  const r = $("#rail");
+  if (!ui.role) {
+    r.innerHTML = `<div class="rail-sec"><h6>Comece por aqui</h6></div><div class="rail-empty">Escolha Survivor ou Killer para ver e criar seus perfis.</div>
+      <div style="flex:1"></div><div class="rail-foot">Textos: jogo oficial (dbd.tricky.lol) · ${esc(DBD.scraped)}</div>`;
+    return;
+  }
+  const list = profilesOf(ui.role);
+  r.innerHTML = `
+    <div class="role-switch">
+      <button data-role="S" class="${ui.role === "S" ? "on" : ""}">Survivor</button>
+      <button data-role="K" class="${ui.role === "K" ? "on" : ""}">Killer</button>
+    </div>
+    <button class="btn primary" data-act="new" style="margin-top:12px;justify-content:center">
+      <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Novo perfil</button>
+    <div class="rail-sec"><h6>Perfis ${ui.role === "S" ? "Survivor" : "Killer"}${helpBtn("rail")}</h6><span class="faint mono" style="font-size:11px">${list.length}</span></div>
+    <div class="rail-list">${list.length ? list.map((p) => `
+      <button class="prof ${ui.draft && ui.draft.id === p.id ? "on" : ""}" data-open="${p.id}" title="${esc(profTip(p))}">
+        <span class="pbody"><span class="phead">${profThumb(p)}<span class="lbl">${p.pinned ? `<i class="pinmark">${PIN}</i>` : ""}${esc(p.name || "Sem nome")}</span><span class="pedit" data-rename="${p.id}" role="button" title="Editar nome">${PEN}</span></span>
+          <span class="pstrip">${profPerks(p)}</span>${profSub(p)}</span>
+      </button>`).join("") : `<div class="rail-empty">Nenhum perfil ainda. Clique em <b>Novo perfil</b>.</div>`}</div>
+    <div class="rail-foot">Textos: jogo oficial via dbd.tricky.lol; ícones: Dead by Daylight Wiki (${esc(DBD.scraped)}).<br>Soma de bônus: regra de retornos decrescentes do patch 9.6.0.</div>`;
+}
+
+/* main piece of a saved build: item (Survivor) or killer portrait */
+function profThumb(p) {
+  if (p.role === "K") {
+    const k = p.killer && killers.get(p.killer);
+    return `<span class="pthumb">${k ? killerTile(k) : `<span class="pthumb-empty"></span>`}</span>`;
+  }
+  const ch = p.char && charOf(p.char);
+  if (ch) return `<span class="pthumb char" title="${esc(ch.name)}"><img src="${ch.img}" alt=""></span>`;
+  const it = p.item && byName.items.get(p.item);
+  return `<span class="pthumb">${it ? tile("items", it, 3) : `<span class="pthumb-empty"></span>`}</span>`;
+}
+// second line: the 4 real perk icons and the strongest bonus of the build
+// rail: the 4 perks as real game tiles (rarity background of the chosen tier), name on hover
+function profPerks(p) {
+  return `<span class="pperks">${p.perks.map((n, i) => {
+    const e = n && byName.perks.get(n);
+    return e ? `<span class="pp" title="${esc(e.name)} · Tier ${"I".repeat(p.tiers[i] || 3)}">${tile("perks", e, p.tiers[i])}</span>` : `<span class="pp empty" title="Espaço de perk vazio"><i></i></span>`;
+  }).join("")}</span>`;
+}
+// rail: the two strongest bonuses of the build
+function profSub(p) {
+  const top = totalsOf(p).slice(0, 2);
+  return top.length ? `<span class="ptops">${top.map((t) => `<span class="ptop"><b class="${t.total > 0 ? "pos" : "neg"}">${fmtPct(t.total)}</b> ${esc(statName(t.stat))}</span>`).join("")}</span>` : `<span class="ptops"><span class="ptop">sem bônus em %</span></span>`;
+}
+function profTip(p) {
+  const main = p.role === "K" ? (p.killer ? "The " + p.killer : "sem killer") : (p.item || "sem item");
+  const t = totalsOf(p).slice(0, 4).map((x) => `${fmtPct(x.total)} ${statName(x.stat)}`).join("\n");
+  return [p.name || "Sem nome", main, p.perks.filter(Boolean).join(", ") || "sem perks"].join("\n") + (t ? "\n\n" + t : "") + (p.notes ? "\n\nNotas: " + p.notes : "");
+}
+// card image of a saved build: 4 perks on top, item/killer + add-ons + offering below
+function profCard(p) {
+  const perks = p.perks.map((n, i) => { const e = n && byName.perks.get(n); return `<span class="lcell">${e ? tile("perks", e, p.tiers[i]) : `<span class="lempty dia"></span>`}</span>`; }).join("");
+  const main = p.role === "K"
+    ? (p.killer && killers.get(p.killer) ? killerTile(killers.get(p.killer)) : `<span class="lempty"></span>`)
+    : (p.item && byName.items.get(p.item) ? tile("items", byName.items.get(p.item), 3) : `<span class="lempty"></span>`);
+  const add = p.addons.map((n) => { const e = n && byName.addons.get(n); return `<span class="lcell">${e ? tile("addons", e, 3) : `<span class="lempty"></span>`}</span>`; }).join("");
+  const off = p.offering && byName.offerings.get(p.offering);
+  return `<button class="pcard ${ui.sel && ui.sel.has(p.id) ? "picked" : ""}" data-open="${p.id}" data-pdrag="${p.id}" draggable="${ui.sel ? "false" : "true"}" title="${esc(profTip(p))}">${ui.sel ? `<span class="pick-box">${CHECK}</span>` : ""}
+    <span class="pcard-top">${p.role === "S" && p.char && charOf(p.char) ? `<span class="pchar" title="${esc(p.char)}"><img src="${charOf(p.char).img}" alt=""></span>` : ""}<span class="pcard-name">${p.pinned ? `<i class="pinmark">${PIN}</i>` : ""}${esc(p.name || "Sem nome")}</span><span class="pedit ${p.pinned ? "on" : ""}" data-pin="${p.id}" role="button" title="${p.pinned ? "Desafixar" : "Fixar no topo"}">${PIN}</span><span class="pedit" data-rename="${p.id}" role="button" title="Editar nome">${PEN}</span></span>
+    ${(p.tags || []).length ? `<span class="ptags no-tr">${p.tags.map((t) => `<i>${esc(t)}</i>`).join("")}</span>` : ""}
+    ${p.notes ? `<span class="pnote">${esc(p.notes.length > 90 ? p.notes.slice(0, 88) + "…" : p.notes)}</span>` : ""}<span class="ploadout"><span class="plrow perks">${perks}</span>
+      <span class="plrow gear"><span class="lcell">${main}</span>${add}<span class="lcell">${off ? tile("offerings", off, 3) : `<span class="lempty dia"></span>`}</span></span></span>
+  </button>`;
+}
+
+/* ───────────── home & list ───────────── */
+function renderHome() {
+  // key art composed offline by tools/poster.py from the official store art
+  const poster = (side) => `<span class="poster" aria-hidden="true"><img src="img/poster_${side}.webp?v=4" alt="" decoding="async"></span>`;
+  const cS = profilesOf("S").length, cK = profilesOf("K").length;
+  $("#stage").innerHTML = `<div class="home fade"><div class="home-in">
+    <h1>Monte suas builds${helpBtn("home")}</h1>
+    <p class="lead">Escolha um lado. Em cada perfil você equipa 4 perks, item ou poder com 2 add-ons e uma oferenda, e vê ao lado a soma real de todos os bônus.</p>
+    <div class="role-cards">
+      <button class="role-card" data-role="S">${poster("survivor")}<span class="rc-txt">
+        <h2><img class="rc-ic" src="${UIC("survivor")}" alt="">Survivor</h2><span class="meta">${cS} ${cS === 1 ? "perfil salvo" : "perfis salvos"}</span><span class="go">Abrir<svg viewBox="0 0 10 16"><path d="m2 2 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></span></span></button>
+      <button class="role-card" data-role="K">${poster("killer")}<span class="rc-txt">
+        <h2><img class="rc-ic" src="${UIC("killer")}" alt="">Killer</h2><span class="meta">${cK} ${cK === 1 ? "perfil salvo" : "perfis salvos"}</span><span class="go">Abrir<svg viewBox="0 0 10 16"><path d="m2 2 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></span></span></button>
+    </div></div></div>`;
+}
+function renderList() {
+  const all = profilesOf(ui.role);
+  const q = fold(ui.listQ.trim());
+  const tagsAll = allTags(all);
+  if (ui.listTag && !tagsAll.some(([t]) => t === ui.listTag)) ui.listTag = null;
+  let list = q ? all.filter((p) => fold(p.name + " " + (p.notes || "") + " " + (p.tags || []).join(" ")).includes(q)) : all;
+  if (ui.listTag) list = list.filter((p) => (p.tags || []).includes(ui.listTag));
+  const name = ui.role === "S" ? "Survivor" : "Killer";
+  const sort = (store.prefs && store.prefs.sort) || "recent";
+  $("#stage").innerHTML = `<div class="home list fade"><div class="home-in">
+    <h1><img class="h1-ic" src="${UIC(ui.role === "S" ? "survivor" : "killer")}" alt="">${name}${helpBtn("list")}</h1>
+    <p class="lead">${all.length ? "Abra um perfil salvo ou crie um novo. Fixe os favoritos com o alfinete." : "Você ainda não tem perfis aqui. Crie o primeiro ou importe uma build."}</p>
+    <div class="ltools">
+      <div class="search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <input class="field" id="lsearch" placeholder="Buscar perfil (nome ou notas)…" value="${esc(ui.listQ)}" spellcheck="false"></div>
+      <label class="lsort">Ordem <select class="field" id="lsort">
+        <option value="recent" ${sort === "recent" ? "selected" : ""}>Mais recentes</option>
+        <option value="old" ${sort === "old" ? "selected" : ""}>Mais antigos</option>
+        <option value="name" ${sort === "name" ? "selected" : ""}>Nome (A-Z)</option>
+        <option value="manual" ${sort === "manual" ? "selected" : ""}>Minha ordem (arrastar)</option></select></label>
+      <span style="flex:1"></span>
+      <button class="btn" data-act="import">${SHARE}Importar build</button>
+      <button class="btn" data-act="compare" ${all.length < 2 ? "disabled" : ""}>Comparar</button>
+      <button class="btn" data-act="backup" title="Salva todos os perfis na pasta Documentos › DBD Builds">Backup</button>
+      <button class="btn" data-act="restore" title="Carrega um backup salvo">Restaurar</button>
+      ${ui.role === "S" ? `<button class="btn" data-act="teams" title="Builds de equipe: junte até 4 builds de Survivor e veja o que o grupo cobre">Times (SWF)</button>` : ""}
+      <button class="btn ${ui.sel ? "primary" : ""}" data-act="select" title="Selecionar vários perfis para fixar, etiquetar, salvar ou excluir de uma vez">Selecionar</button>
+    </div>
+    ${tagsAll.length ? `<div class="ltags"><span class="flab">Etiquetas${helpBtn("tags")}</span><button class="fchip ${ui.listTag ? "" : "on"}" data-ltag="">Todas</button>${tagsAll.map(([t, n]) => `<button class="fchip no-tr ${ui.listTag === t ? "on" : ""}" data-ltag="${esc(t)}">${esc(t)} <i>${n}</i></button>`).join("")}</div>` : ""}
+    ${batchBar()}
+    <div class="pgrid ${ui.sel ? "selecting" : ""}">
+      <button class="pcard pnew" data-act="new"><span class="pnew-plus">${PLUS}</span><span>Criar novo perfil</span></button>
+      ${list.map(profCard).join("")}
+    </div>${q && !list.length ? `<p class="inv-hint">Nenhum perfil com “${esc(ui.listQ)}”.</p>` : ""}</div><div class="gfoot">${BACK}</div></div>`;
+}
+
+/* ───────────── builder ───────────── */
+const PLUS = `<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>`;
+const PEN = `<svg viewBox="0 0 16 16"><path d="M10.5 2.5l3 3L6 13H3v-3z M9 4l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const CHECK = `<svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.6 3.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>`;
+const IMGICON = `<svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 12l3.5-4 3 3 2-2 2.5 3" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="11" cy="6" r="1.2" fill="currentColor"/></svg>`;
+const PIN = `<svg viewBox="0 0 16 16"><path d="M5 2h6l-1 4 3 3H3l3-3zM8 9v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const LOCK = `<svg viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+const DICE = `<svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="5.5" cy="5.5" r="1.1" fill="currentColor"/><circle cx="10.5" cy="10.5" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/></svg>`;
+const SHARE = `<svg viewBox="0 0 16 16"><path d="M8 10V2M5 5l3-3 3 3M3 9v5h10V9" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+const UNDO = `<svg viewBox="0 0 16 16"><path d="M4 6h6a3.5 3.5 0 0 1 0 7H6M4 6l3-3M4 6l3 3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+const REDO = `<svg viewBox="0 0 16 16"><path d="M12 6H6a3.5 3.5 0 0 0 0 7h4M12 6 9 3M12 6 9 9" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+const XSVG = `<svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2 2 8" stroke="currentColor" stroke-width="1.6"/></svg>`;
+
+const SLOT_IC = (key) => key.startsWith("perk") ? "perks" : key.startsWith("addon") ? "addons" : key === "offering" ? "offerings" : key === "killer" ? "killer" : "items";
+function slotHtml(key, shape, content, caption, extraCls = "", attrs = "", sub = "") {
+  const filled = !!content;
+  const locked = ui.locks.has(key);
+  return `<div class="perk-col"><button class="slot ${shape} ${extraCls} ${ui.slot === key ? "on" : ""} ${locked ? "locked" : ""}" data-slot="${key}" aria-label="${esc(caption || "Vazio")}" ${attrs}>
+      ${filled ? content : `<span class="empty"><img src="${UIC(SLOT_IC(key))}" alt=""></span>`}
+      ${filled ? `<span class="x" data-clear="${key}" title="Remover">${XSVG}</span>` : ""}
+      ${filled ? `<span class="lk ${locked ? "on" : ""}" data-lock="${key}" title="${locked ? "Destravar" : "Travar: a build aleatória não muda este espaço"}">${LOCK}</span>` : ""}
+    </button><span class="slot-cap">${esc(caption || "")}</span>${sub}</div>`;
+}
+// 9. atributos oficiais do killer
+const HEIGHT_PT = { tall: "alta", average: "média", short: "baixa" };
+const DIFF_PT = { easy: "fácil", intermediate: "intermediária", hard: "difícil", veryhard: "muito difícil" };
+function killerStats(k, compact) {
+  if (!k) return "";
+  const sp = k.speed ? `${String(k.speed).replace(".", ",")} m/s (${Math.round(k.speed / 4 * 100)} %)` : "?";
+  const tr = k.terror ? `${k.terror} m` : "variável";
+  if (compact) return `<span class="kstats">${sp} · ${tr}</span>`;
+  return `<div class="kattr"><span><b>Velocidade</b>${sp}</span><span><b>Raio de terror</b>${tr}</span><span><b>Altura</b>${HEIGHT_PT[k.height] || k.height || "?"}</span><span><b>Dificuldade</b>${DIFF_PT[k.difficulty] || k.difficulty || "?"}</span></div>`;
+}
+
+function renderBuilder() {
+  const d = ui.draft;
+  const K = d.role === "K";
+  const item = d.item && byName.items.get(d.item);
+  const killer = d.killer && killers.get(d.killer);
+  const addonsOn = K ? !!killer : !!item;
+  const mainSlot = K
+    ? slotHtml("killer", "killer-slot", killer ? killerTile(killer) : "", killer ? `The ${killer.name}` : "Escolher killer", "", "", killer ? killerStats(killer, true) : "")
+    : slotHtml("item", "sq", item ? tile("items", item) : "", item ? item.name : "Item");
+  const addonSlots = [0, 1].map((i) => {
+    const a = d.addons[i] && byName.addons.get(d.addons[i]);
+    return slotHtml("addon" + i, "sq small", a ? tile("addons", a) : "", a ? a.name : "", addonsOn ? "" : "disabled");
+  }).join("");
+  const off = d.offering && byName.offerings.get(d.offering);
+  const perks = d.perks.map((n, i) => {
+    const p = n && byName.perks.get(n);
+    const tiers = `<div class="tiers ${p ? "" : "hidden"}">${[1, 2, 3].map((t) => `<button class="t${t} ${d.tiers[i] === t ? "on" : ""}" data-tier="${i}:${t}" title="Tier ${"I".repeat(t)}">${"I".repeat(t)}</button>`).join("")}</div>`;
+    return slotHtml("perk" + i, "dia", p ? tile("perks", p, d.tiers[i]) : "", p ? p.name : "", "", p ? `draggable="true" data-drag="${i}"` : `data-drag="${i}"`).replace(/<\/div>$/, tiers + "</div>");
+  }).join("");
+
+  $("#stage").innerHTML = `<div class="builder">
+    <section class="b-main">
+      <div class="b-head">
+        ${BACK}
+        ${K ? "" : charSlot(d)}
+        <input class="name" id="bname" value="${esc(d.name)}" maxlength="60" placeholder="Nome do perfil" spellcheck="false">
+        ${isDirty() ? `<span class="dirty">não salvo</span>` : ""}
+        <div class="b-acts"><button class="btn" data-act="search" title="Pesquisar por nome (Ctrl+F)"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="bl">Pesquisar</span><kbd>Ctrl F</kbd></button>
+        <button class="btn" data-act="random" title="Build aleatória (os espaços travados ficam como estão)">${DICE}<span class="bl">Aleatória</span></button>
+        <button class="btn primary gready" data-act="save"><svg viewBox="0 0 16 16"><path d="m2.5 8.5 3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Salvar</button>
+        <button class="btn ghost icon" data-act="share" title="Compartilhar / exportar esta build">${SHARE}</button>
+        <button class="btn ghost icon" data-act="image" title="Salvar a build como imagem (PNG)">${IMGICON}</button>
+        ${invoke ? `<button class="btn ghost icon" data-act="mini" title="Mini janela: a build sempre por cima, para consultar durante a partida">${MINIICON}</button>` : ""}
+        <button class="btn" data-act="rename" title="Editar nome do perfil">${PEN}<span class="bl">Editar</span></button>
+        <button class="btn ghost icon" data-act="dup" title="Duplicar perfil"><svg viewBox="0 0 16 16"><rect x="5" y="5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3 10.5V4a1 1 0 0 1 1-1h6.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+        <button class="btn ghost icon help-b" data-help="builder" title="Ajuda: como funciona" aria-label="Ajuda: como funciona">?</button>
+        <button class="btn ghost icon danger" data-act="del" title="Excluir perfil"><svg viewBox="0 0 16 16"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.6 8.5h4.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></button></div>
+      </div>
+      <div class="loadout"><div class="lo-tools"><button class="btn ghost icon" data-act="undo" title="Desfazer (Ctrl+Z)" ${ui.undo.length ? "" : "disabled"}>${UNDO}</button><button class="btn ghost icon" data-act="redo" title="Refazer (Ctrl+Y)" ${ui.redo.length ? "" : "disabled"}>${REDO}</button></div>
+        <div class="lo-sec"><h5>${K ? "Killer" : "Item"}${helpBtn(K ? "killer" : "item")}</h5><div class="lo-row">${mainSlot}</div></div>
+        <div class="lo-sep"></div>
+        <div style="display:flex;gap:34px">
+          <div class="lo-sec"><h5>Add-ons${helpBtn("addons")}</h5><div class="lo-row" style="gap:14px">${addonSlots}</div></div>
+          <div class="lo-sec"><h5>Oferenda${helpBtn("offering")}</h5><div class="lo-row">${slotHtml("offering", "hex", off ? tile("offerings", off) : "", off ? off.name : "")}</div></div>
+        </div>
+        <div class="lo-perks"><h5>Perks${helpBtn("perks")} <small class="hint">arraste para reordenar</small></h5><div class="lo-row">${perks}</div></div>
+      </div>
+      <div class="inv" id="inv"></div>
+    </section>
+    <aside class="sum" id="sum"></aside>
+  </div>`;
+  renderInventory();
+  renderSummary();
+}
+
+/* options for the active slot */
+function optionsFor(slot) {
+  const d = ui.draft;
+  if (slot === "item") return { kind: "items", list: DBD.items, title: "Itens" };
+  if (slot === "offering") return { kind: "offerings", list: DBD.offerings.filter((o) => o.role === "both" || o.role === d.role), title: "Oferendas" };
+  if (slot && slot.startsWith("perk")) return { kind: "perks", list: DBD.perks.filter((p) => p.role === d.role), title: "Perks" };
+  if (slot && slot.startsWith("addon")) {
+    if (d.role === "K") {
+      if (!d.killer) return { kind: "addons", list: [], title: "Add-ons", hint: "Escolha um killer primeiro: os add-ons dependem do poder dele." };
+      return { kind: "addons", list: DBD.addons.filter((a) => a.role === "K" && a.killer === d.killer), title: `Add-ons de The ${d.killer}` };
+    }
+    const it = d.item && byName.items.get(d.item);
+    if (!it) return { kind: "addons", list: [], title: "Add-ons", hint: "Escolha um item primeiro: cada item só aceita os add-ons da categoria dele." };
+    const list = DBD.addons.filter((a) => a.role === "S" && a.category === it.category);
+    return { kind: "addons", list, title: `Add-ons de ${CAT_PT[it.category] || it.category}`, hint: list.length ? null : `${CAT_PT[it.category] || it.category} não aceitam add-ons no jogo.` };
+  }
+  if (slot === "killer") return { kind: "killers", list: DBD.killers, title: "Killers" };
+  return null;
+}
+const RAR_ORDER = { visceral: 0, "very-rare": 1, rare: 2, uncommon: 3, common: 4, event: 5, limited: 6, unused: 7 };
+
+function filterChips(o) {
+  if (o.kind === "items") {
+    const cats = [...new Set(DBD.items.map((i) => i.category))];
+    return [["all", "Todos"], ...cats.map((c) => [c, CAT_PT[c] || c])];
+  }
+  if (o.kind === "perks") return [["all", "Todas"], ["general", "Gerais"], ["unique", "Únicas"]];
+  if (o.kind === "offerings") return [["all", "Todas"], ["mine", ui.draft.role === "S" ? "Só Survivor" : "Só Killer"], ["both", "Ambos os lados"]];
+  return null;
+}
+
+function renderInventory() {
+  const box = $("#inv");
+  if (!box) return;
+  const o = optionsFor(ui.slot);
+  if (!o) {
+    box.innerHTML = `<div class="inv-hint">Clique em um espaço acima (${ui.draft.role === "K" ? "killer" : "item"}, add-on, oferenda ou perk) para ver as opções com a descrição completa.</div>`;
+    return;
+  }
+  const d = ui.draft;
+  const q = fold(ui.search.trim());
+  let list = o.list;
+  if (o.kind === "items" && ui.filter !== "all") list = list.filter((e) => e.category === ui.filter);
+  if (o.kind === "perks" && ui.filter === "general") list = list.filter((e) => !e.owner);
+  if (o.kind === "perks" && ui.filter === "unique") list = list.filter((e) => e.owner);
+  if (o.kind === "offerings" && ui.filter === "mine") list = list.filter((e) => e.role === d.role);
+  if (o.kind === "offerings" && ui.filter === "both") list = list.filter((e) => e.role === "both");
+  // 7. só o que eu tenho
+  const own = o.kind === "perks" || o.kind === "killers" ? owned(o.kind) : null;
+  if (own && ui.ownedOnly) list = list.filter((e) => own.has(e.name));
+  // 4. filtro por função (perks e add-ons)
+  const tagCounts = {};
+  if (o.kind === "perks" || o.kind === "addons") {
+    for (const e of list) for (const t of (e._tags ||= tagsOf(e, d.role))) tagCounts[t] = (tagCounts[t] || 0) + 1;
+    if (ui.tag && tagCounts[ui.tag]) list = list.filter((e) => e._tags.includes(ui.tag));
+  }
+  // 8. filtro por estado (Haste, Exhausted, Exposed...)
+  const stCounts = {};
+  if (o.kind !== "killers") {
+    for (const e of list) for (const st of (e._st ||= statusesOf(e))) stCounts[st] = (stCounts[st] || 0) + 1;
+    if (ui.status && stCounts[ui.status]) list = list.filter((e) => e._st.includes(ui.status));
+  }
+  if ((o.kind === "addons" || o.kind === "items") && !q) list = [...list].sort((a, b) => (RAR_ORDER[a.rarity] ?? 9) - (RAR_ORDER[b.rarity] ?? 9) || a.name.localeCompare(b.name));
+  if (q) {
+    const byNameHit = list.filter((e) => fold(e.name + " " + (e.owner || "")).includes(q));
+    const byText = list.filter((e) => !byNameHit.includes(e) && fold(e.text).includes(q));
+    byNameHit.sort((a, b) => (fold(a.name).startsWith(q) ? 0 : 1) - (fold(b.name).startsWith(q) ? 0 : 1));
+    list = byNameHit.concat(byText);
+  }
+
+  const chips = filterChips(o);
+  const cur = currentValue(ui.slot);
+  const taken = takenSet(ui.slot);
+  let rows;
+  if (o.kind === "killers") {
+    const k = d.killer && killers.get(d.killer);
+    rows = (k ? `<div class="power-desc"><h6>${esc(k.power)} · poder de The ${esc(k.name)}${helpBtn("killer")}</h6>${killerStats(k)}<div class="desc">${k.powerDesc}</div></div>` : "") +
+      `<div class="kgrid">${list.filter((k) => !q || fold(k.name).includes(q) || fold(k.realName).includes(q) || fold(k.power).includes(q)).map((k) => `
+        <button class="kcard ${d.killer === k.name ? "on" : ""}" data-pick="${esc(k.name)}">${killerTile(k)}<span class="own ${own.has(k.name) ? "on" : ""}" data-own="killers|${esc(k.name)}" role="button" title="${own.has(k.name) ? "Tenho este killer (clique para desmarcar)" : "Marcar: tenho este killer"}">${CHECK}</span><b>The ${esc(k.name)}</b><span>${esc(k.power)}</span>${killerStats(k, true)}${k.isNew ? `<span class="rar new">Novo</span>` : ""}</button>`).join("")}</div>`;
+  } else {
+    rows = list.map((e) => {
+      const isTaken = taken.has(e.name);
+      const sub = o.kind === "perks" ? (e.owner ? `Perk de ${esc(e.owner)}` : "Perk geral")
+        : o.kind === "items" ? esc(CAT_PT[e.category] || e.category)
+        : o.kind === "offerings" ? (e.role === "both" ? "Survivor e Killer" : e.role === "S" ? "Survivor" : "Killer") : "";
+      const tier = ui.slot.startsWith("perk") ? d.tiers[+ui.slot.slice(4)] : 3;
+      return `<button class="opt ${cur === e.name ? "on" : ""} ${isTaken ? "taken" : ""}" data-pick="${esc(e.name)}" ${isTaken ? 'title="Já equipado em outro espaço"' : ""}>
+        <span class="o-ic">${tile(o.kind, e, tier)}${own ? `<span class="own ${own.has(e.name) ? "on" : ""}" data-own="perks|${esc(e.name)}" role="button" title="${own.has(e.name) ? "Tenho esta perk (clique para desmarcar)" : "Marcar: tenho esta perk"}">${CHECK}</span>` : ""}</span>
+        <span class="o-name"><b>${esc(e.name)}</b>${o.kind !== "perks" ? `<span class="rar ${e.rarity}">${RAR_PT[e.rarity] || e.rarity}</span>` : ""}${e.isNew ? `<span class="rar new">Novo · texto em inglês</span>` : e.changed ? `<span class="rar new">Mudou no patch · inglês</span>` : ""}<span>${sub}</span></span>
+        <span class="o-desc desc">${e.desc}</span></button>`;
+    }).join("");
+  }
+  box.innerHTML = `
+    <div class="inv-head"><h5>Inventário / <b>${esc(o.title)}</b>${helpBtn("inventory")}</h5><span class="count">${o.kind === "killers" ? DBD.killers.length : list.length}</span>
+      <div class="search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <input class="field" id="isearch" placeholder="Buscar pelo nome (ou pelo efeito)…" value="${esc(ui.search)}" spellcheck="false"></div></div>
+    ${chips || own ? `<div class="inv-filters">${(chips || []).map(([v, l]) => `<button class="fchip ${ui.filter === v ? "on" : ""}" data-filter="${esc(v)}">${esc(l)}</button>`).join("")}${own ? `<span class="fsep"></span><button class="fchip ${ui.ownedOnly ? "on" : ""}" data-owned-only>${o.kind === "perks" ? "Só as minhas" : "Só os meus"} <i>${own.size}</i></button><button class="fchip ghost" data-own-all="${o.kind}" title="Marca como seus todos os itens listados agora">Marcar listados</button>` : ""}</div>` : ""}
+    ${Object.keys(tagCounts).length ? `<div class="inv-filters tags"><label class="flab" for="tagsel">Função</label><select class="field tagsel ${ui.tag ? "on" : ""}" id="tagsel"><option value="">Todas as funções</option>${Object.entries(TAGS).filter(([t]) => tagCounts[t]).map(([t, g]) => `<option value="${t}" ${ui.tag === t ? "selected" : ""}>${esc(g.label)} (${tagCounts[t]})</option>`).join("")}</select>${ui.tag ? `<button class="fchip ghost" data-tag="${ui.tag}">Limpar</button>` : ""}<span style="flex:1"></span><button class="fchip" data-act="ranking" title="Todas as peças que dão um efeito, do maior para o menor valor">Ranking por efeito</button></div>` : ""}
+    ${Object.keys(stCounts).length ? `<div class="inv-filters tags"><label class="flab" for="statsel">Estado</label><select class="field tagsel ${ui.status ? "on" : ""}" id="statsel"><option value="">Todos os estados</option>${STATUS_LIST.filter((st) => stCounts[st]).map((st) => `<option value="${st}" ${ui.status === st ? "selected" : ""}>${st} (${stCounts[st]})</option>`).join("")}</select>${ui.status ? `<button class="fchip ghost" data-status="">Limpar</button>` : ""}</div>` : ""}
+    <div class="inv-list">${o.hint && !list.length ? `<div class="inv-hint">${esc(o.hint)}</div>` : rows || `<div class="inv-hint">Nada encontrado para “${esc(ui.search)}”.</div>`}</div>`;
+}
+
+function currentValue(slot) {
+  const d = ui.draft;
+  if (!slot) return null;
+  if (slot === "item") return d.item;
+  if (slot === "killer") return d.killer;
+  if (slot === "offering") return d.offering;
+  if (slot.startsWith("addon")) return d.addons[+slot.slice(5)];
+  if (slot.startsWith("perk")) return d.perks[+slot.slice(4)];
+  return null;
+}
+function takenSet(slot) {
+  const d = ui.draft;
+  if (slot && slot.startsWith("perk")) return new Set(d.perks.filter((p, i) => p && "perk" + i !== slot));
+  if (slot && slot.startsWith("addon")) return new Set(d.addons.filter((a, i) => a && "addon" + i !== slot));
+  return new Set();
+}
+
+function pick(name) {
+  const d = ui.draft;
+  if (takenSet(ui.slot).has(name)) { toast("Esse já está equipado em outro espaço."); return; }
+  pushUndo();
+  const s = ui.slot;
+  if (takenSet(s).has(name)) { toast("Esse já está equipado em outro espaço."); return; }
+  if (s === "item") {
+    const old = d.item && byName.items.get(d.item);
+    const nu = byName.items.get(name);
+    d.item = name;
+    if (!old || old.category !== nu.category) {
+      if (d.addons.some(Boolean)) toast("Add-ons removidos: não servem na nova categoria de item.");
+      d.addons = [null, null];
+    }
+    ui.slot = "addon0"; ui.search = ""; ui.filter = "all";
+  } else if (s === "killer") {
+    if (d.killer !== name && d.addons.some(Boolean)) toast("Add-ons removidos: são do poder do killer anterior.");
+    if (d.killer !== name) d.addons = [null, null];
+    d.killer = name;
+    ui.slot = "addon0"; ui.search = ""; ui.filter = "all";
+  } else if (s === "offering") d.offering = name;
+  else if (s.startsWith("addon")) {
+    d.addons[+s.slice(5)] = name;
+    if (s === "addon0" && !d.addons[1]) ui.slot = "addon1";
+  } else if (s.startsWith("perk")) {
+    const i = +s.slice(4);
+    d.perks[i] = name;
+    const next = d.perks.findIndex((p) => !p);
+    if (next >= 0) ui.slot = "perk" + next;
+  }
+  renderBuilder();
+}
+function clearSlot(s) {
+  const d = ui.draft;
+  pushUndo();
+  ui.locks.delete(s);
+  if (s === "item") { d.item = null; d.addons = [null, null]; }
+  else if (s === "killer") { d.killer = null; d.addons = [null, null]; }
+  else if (s === "offering") d.offering = null;
+  else if (s.startsWith("addon")) d.addons[+s.slice(5)] = null;
+  else if (s.startsWith("perk")) d.perks[+s.slice(4)] = null;
+  renderBuilder();
+}
+
+/* ───────────── summary: combined bonuses ───────────── */
+function equipped() { return equippedOf(ui.draft); }
+// totals of a saved build (same rule as the side panel), best first
+function totalsOf(d) {
+  const groups = new Map();
+  for (const x of equippedOf(d)) (x.e.mods || []).forEach((m, mi) => {
+    const key = `${x.slot}|${x.e.name}|${mi}`;
+    if (!groups.has(m.stat)) groups.set(m.stat, []);
+    groups.get(m.stat).push({ v: modValue(m, x.tier), exempt: x.kind === "addons", on: !(d.off || {})[key] });
+  });
+  return [...groups.entries()].map(([stat, cs]) => ({ stat, total: combine(cs).total })).filter((t) => Math.abs(t.total) > 1e-9).sort((a, b) => b.total - a.total);
+}
+function equippedOf(d) {
+  const out = [];
+  if (d.role === "S" && d.item && byName.items.get(d.item)) out.push({ kind: "items", e: byName.items.get(d.item), label: "Item", tier: 3, slot: "item" });
+  d.addons.forEach((n, i) => { const a = n && byName.addons.get(n); if (a) out.push({ kind: "addons", e: a, label: "Add-on", tier: 3, slot: "addon" + i }); });
+  if (d.offering && byName.offerings.get(d.offering)) out.push({ kind: "offerings", e: byName.offerings.get(d.offering), label: "Oferenda", tier: 3, slot: "offering" });
+  d.perks.forEach((n, i) => { const p = n && byName.perks.get(n); if (p) out.push({ kind: "perks", e: p, label: "Perk", tier: d.tiers[i], slot: "perk" + i }); });
+  return out;
+}
+function modValue(m, tier) {
+  if (m.v.length === 1) return m.v[0];
+  return m.v[Math.min(tier, m.v.length) - 1];
+}
+// 6. perfil da build: quanto cada função aparece nas peças equipadas
+function profileBars(d, eq) {
+  const score = {};
+  for (const x of eq) {
+    const w = x.kind === "perks" ? 1 : x.kind === "items" ? 0.75 : x.kind === "addons" ? 0.5 : 0.25;
+    for (const t of (x.e._tags ||= tagsOf(x.e, d.role))) score[t] = (score[t] || 0) + w;
+  }
+  const rows = Object.entries(score).sort((a, b) => b[1] - a[1]).slice(0, 7);
+  if (!rows.length) return "";
+  const max = Math.max(...rows.map((r) => r[1]), 2);
+  return `<div class="ov-sec"><h6>Perfil da build${helpBtn("profile")}</h6>${rows.map(([t, v]) => `<div class="pbar"><span>${esc(TAGS[t].label)}</span><i><b style="width:${Math.round(v / max * 100)}%"></b></i><em>${String(Math.round(v * 10) / 10).replace(".", ",")}</em></div>`).join("")}<p class="ov-foot">Perk = 1 ponto, item 0,75, add-on 0,5, oferenda 0,25, por função que a peça cobre.</p></div>`;
+}
+// 6. notas do perfil
+function notesBlock() {
+  return `<div class="sum-block"><h5>Notas${helpBtn("notes")}</h5><textarea class="field notes" id="bnotes" maxlength="1000" placeholder="Estratégia, quando usar, contra quem…" spellcheck="false">${esc(ui.draft.notes || "")}</textarea></div>`;
+}
+function renderSummary() {
+  const box = $("#sum");
+  if (!box) return;
+  const d = ui.draft;
+  const eq = equipped();
+  const killer = d.role === "K" && d.killer && killers.get(d.killer);
+  if (!eq.length && !killer) {
+    box.innerHTML = notesBlock() + tagsBlock() + `<div class="sum-block"><h5>Resumo da build${helpBtn("overview")}</h5><p class="sum-empty">Equipe perks, ${d.role === "K" ? "killer" : "item"}, add-ons e oferenda. Aqui aparece a soma de todos os bônus da combinação e a descrição completa de cada peça.</p></div>`;
+    return;
+  }
+  // group modifiers by stat
+  const groups = new Map();
+  for (const x of eq) {
+    (x.e.mods || []).forEach((m, mi) => {
+      const key = `${x.slot}|${x.e.name}|${mi}`;
+      const v = modValue(m, x.tier);
+      if (!groups.has(m.stat)) groups.set(m.stat, []);
+      groups.get(m.stat).push({ key, v, exempt: x.kind === "addons", on: !d.off[key], who: x.e.name, label: x.label, text: m.text });
+    });
+  }
+  // a generic "healing speed" also counts toward altruistic healing and self-healing
+  const gen = groups.get("healing speed");
+  const specific = ["altruistic healing speed", "self-healing speed"].filter((s) => groups.has(s));
+  if (gen && specific.length) {
+    for (const s of specific) groups.get(s).push(...gen.map((c) => ({ ...c })));
+    groups.delete("healing speed");
+  }
+  const stats = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || statName(a[0]).localeCompare(statName(b[0])));
+  const chk = (on) => `<span class="chk ${on ? "on" : ""}"><svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6 9.6 3.6"/></svg></span>`;
+  const statHtml = stats.map(([stat, cs]) => {
+    const r = combine(cs);
+    const naive = naiveSum(cs);
+    const differs = Math.abs(naive - r.total) > 1e-6;
+    const rows = cs.map((c, i) => {
+      const p = r.parts[i];
+      const tag = !c.on ? "desligado" : c.exempt ? "add-on: sem redução" : p.rank === null ? "" : p.rank === 0 ? "maior valor: 100 %" : `${p.rank + 1}º maior: ${String(drWeight(p.rank) * 100).replace(".", ",")} %`;
+      return `<div class="srow ${c.on ? "" : "off"}" data-toggle="${esc(c.key)}" title="Clique para ligar/desligar este efeito (desligue se a condição dele não estiver ativa)">
+        ${chk(c.on)}<span class="who">${esc(c.who)} <em>· ${esc(c.label)}${tag ? " · " + tag : ""}</em></span>
+        <span class="val">${c.on && Math.abs(p.eff - c.v) > 1e-9 ? `<s>${fmtPct(c.v)}</s>` : ""}${c.on ? fmtPct(p.eff) : fmtPct(c.v)}</span>
+</div>`;
+    }).join("");
+    const posTerms = cs.filter((c, i) => c.on && c.v > 0).map((c) => fmtPct(r.parts[cs.indexOf(c)].eff).replace(" %", "%"));
+    const negTerms = cs.filter((c) => c.on && c.v < 0).map((c) => `(1 ${fmtPct(r.parts[cs.indexOf(c)].eff).replace(" %", "%")})`);
+    const math = cs.filter((c) => c.on).length > 1
+      ? `<div class="math">${posTerms.length ? `(100% ${posTerms.map((t) => "+ " + t.replace("+", "")).join(" ")})` : "100%"}${negTerms.length ? " × " + negTerms.join(" × ") : ""} = ${fmtPct(r.total + 1).replace("+", "")}${differs ? ` · soma simples daria ${fmtPct(naive)}` : ""}</div>` : "";
+    const real = realEffect(stat, r.total, d.role, killer);
+    return `<div class="stat"><div class="stat-top">${statIcon(stat)}<span class="sn">${esc(statName(stat))}${STAT_PT[stat] && I18N.lang !== "en" ? `<small>${esc(stat)}</small>` : ""}${real ? `<small class="real">${esc(real)}</small>` : ""}</span>
+      <span class="sv ${r.total > 0 ? "pos" : r.total < 0 ? "neg" : ""}">${fmtPct(r.total)}</span></div>
+      <div class="stat-rows">${rows}</div>${math}</div>`;
+  }).join("");
+
+  const pieces = (killer ? [`<div class="piece">${killerTile(killer)}<div><h6>${esc(killer.power)} <span class="k">Poder · The ${esc(killer.name)}</span></h6>${killerStats(killer)}<div class="desc">${killer.powerDesc}</div></div></div>`] : [])
+    .concat(eq.map((x) => `<div class="piece">${tile(x.kind, x.e, x.tier)}<div><h6>${esc(x.e.name)} <span class="k">${esc(x.label)}${x.kind === "perks" ? " · Tier " + "I".repeat(x.tier) : ""}</span></h6><div class="desc">${x.e.desc}</div></div></div>`));
+
+  // ── resumo geral da build ──
+  const calc = stats.map(([stat, cs]) => {
+    const r = combine(cs);
+    const act = cs.filter((c) => c.on);
+    return { stat, cs, r, naive: naiveSum(cs), n: act.length, dr: act.filter((c) => !c.exempt).length > 1 };
+  }).filter((x) => x.n > 0 && Math.abs(x.r.total) > 1e-9);
+  const offCount = stats.reduce((t, [, cs]) => t + cs.filter((c) => !c.on).length, 0);
+  const activeCount = calc.reduce((t, x) => t + x.n, 0);
+  const lost = calc.filter((x) => x.dr && Math.abs(x.naive - x.r.total) > 1e-6);
+  const STATUS = ["Haste", "Hindered", "Endurance", "Exposed", "Exhausted", "Blindness", "Broken", "Deep Wound", "Mangled", "Haemorrhage", "Oblivious", "Undetectable", "Incapacitated", "Expertise", "Cursed", "Madness", "Reassurance", "Lullaby"];
+  const notes = [];
+  for (const x of eq) {
+    const plain = x.e.desc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const tags = [];
+    const st = new Set();
+    for (const m of x.e.desc.matchAll(/<i><b>([^<]+)<\/b><\/i>/g)) { const n = m[1].trim(); if (STATUS.includes(n)) st.add(n); }
+    if (st.size) tags.push([...st].join(", "));
+    if (/\baura/i.test(plain)) tags.push("leitura de aura");
+    const ch = plain.match(/(\d+) cargas/);
+    if (x.kind === "items" && ch) tags.push(`${ch[1]} cargas`);
+    if (/token/i.test(plain)) tags.push("usa tokens");
+    if (/\b(Hex|Boon)\b/.test(x.e.name)) tags.push(/\bHex\b/.test(x.e.name) ? "totem amaldiçoado" : "totem abençoado");
+    const noPct = !(x.e.mods || []).length;
+    if (!tags.length && !noPct) continue;
+    let first = "";
+    if (noPct) {
+      const li = x.e.desc.match(/<li>([\s\S]*?)<\/li>/);
+      first = (li ? li[1] : plain).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      if (first.length > 150) first = first.slice(0, 147).replace(/\s\S*$/, "") + "…";
+    }
+    notes.push(`<div class="ov-note"><b>${esc(x.e.name)}</b> <em>${esc(x.label)}</em>${tags.length ? `<span class="ov-tags">${tags.map((t) => `<i>${esc(t)}</i>`).join("")}</span>` : ""}${first ? `<p>${esc(first)}</p>` : ""}</div>`);
+  }
+  const warn = warningsOf(d, byName);
+  const totalsMap = Object.fromEntries(calc.map((x) => [x.stat, x.r.total]));
+  const res = d.role === "S" && d.item ? itemResource(byName.items.get(d.item), d.addons.map((n) => n && byName.addons.get(n)).filter(Boolean), totalsMap) : null;
+  const resBlock = res ? `<div class="ov-sec"><h6>${esc(d.item)} na partida${helpBtn("resource")}</h6>${res.map(([k, v]) => `<div class="ov-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}<p class="ov-foot">Aproximado: 1 carga por segundo de uso, com os bônus de velocidade desta build.</p></div>` : "";
+  const mainPiece = d.role === "K" ? (killer ? `The ${esc(killer.name)} · ${esc(killer.power)}` : "sem killer") : (d.item ? esc(d.item) : "sem item");
+  const nPerks = d.perks.filter(Boolean).length, nAdd = d.addons.filter(Boolean).length;
+  const line = (x) => {
+    const extra = [];
+    if (x.n > 1) extra.push(`${x.n} fontes`);
+    if (x.dr && Math.abs(x.naive - x.r.total) > 1e-6) extra.push(`soma simples daria ${fmtPct(x.naive)}`);
+    const real = realEffect(x.stat, x.r.total, d.role, killer);
+    return `<div class="ov-row">${statIcon(x.stat)}<span class="ov-n">${esc(statName(x.stat))}${extra.length ? `<small>${extra.join(" · ")}</small>` : ""}${real ? `<small class="real">${esc(real)}</small>` : ""}</span><span class="sv ${x.r.total > 0 ? "pos" : "neg"}">${fmtPct(x.r.total)}</span></div>`;
+  };
+  const pos = calc.filter((x) => x.r.total > 0).sort((a, b) => b.r.total - a.r.total);
+  const neg = calc.filter((x) => x.r.total < 0).sort((a, b) => a.r.total - b.r.total);
+  const overview = `
+    <div class="sum-block ov"><h5>Resumo da build${helpBtn("overview")}</h5>
+      <div class="ov-head">
+        <div><span>Lado</span><b>${d.role === "K" ? "Killer" : "Survivor"}</b></div>
+        <div><span>${d.role === "K" ? "Killer" : "Item"}</span><b>${mainPiece}</b></div>
+        <div><span>Peças</span><b>${nPerks}/4 perks · ${nAdd}/2 add-ons · ${d.offering ? "1" : "0"}/1 oferenda</b></div>
+        <div><span>Efeitos com %</span><b>${activeCount} ativos em ${calc.length} tipos${offCount ? ` · ${offCount} desligados` : ""}</b></div>
+      </div>
+      ${profileBars(d, eq)}
+      ${resBlock}
+      ${pos.length ? `<div class="ov-sec"><h6>Total de bônus${helpBtn("totals")}</h6>${pos.map(line).join("")}</div>` : ""}
+      ${neg.length ? `<div class="ov-sec"><h6>Reduções e penalidades${helpBtn("penalties")}</h6>${neg.map(line).join("")}</div>` : ""}
+      ${!calc.length ? `<p class="sum-empty">Nenhum bônus percentual ativo nesta combinação.</p>` : ""}
+      ${warn.map((w) => `<p class="ov-warn">${esc(w)}</p>`).join("")}
+      ${lost.length ? `<p class="ov-warn">Bônus repetidos: ${lost.map((x) => `${esc(statName(x.stat))} rende ${fmtPct(x.r.total)} em vez de ${fmtPct(x.naive)}`).join("; ")}. É a regra de redução do jogo (o maior vale inteiro, os seguintes valem menos).</p>` : ""}
+      ${notes.length ? `<div class="ov-sec"><h6>Outros efeitos da build${helpBtn("others")}</h6>${notes.join("")}</div>` : ""}
+    </div>`;
+
+  box.innerHTML = notesBlock() + tagsBlock() + overview + `
+    <div class="sum-block"><h5>Bônus combinados (detalhado)${helpBtn("detailed")}</h5>
+      <p class="sum-note">Efeitos iguais não somam direto. Pela regra atual do jogo (patch 9.6.0), o maior vale 100 %, o 2º vale 50 %, o 3º 25 %, o 4º 12,5 % e os demais 5 %. Add-ons ficam fora dessa redução. Bônus positivos se somam e penalidades se multiplicam. Desmarque um efeito se a condição dele não estiver ativa.</p>
+      ${statHtml || `<p class="sum-empty">As peças escolhidas não têm bônus percentuais que se acumulem. Veja abaixo o que cada uma faz.</p>`}
+    </div>
+    <div class="sum-block"><h5>Descrição completa${helpBtn("pieces")}</h5>${pieces.join("")}</div>`;
+  if (miniOn) pushMini();
+}
+
+/* ───────────── global search by name ───────────── */
+const KIND_PT = { perks: "Perk", items: "Item", addons: "Add-on", offerings: "Oferenda", killers: "Killer" };
+function searchPool() {
+  const d = ui.draft;
+  const pool = [];
+  for (const p of DBD.perks) if (p.role === d.role) pool.push({ kind: "perks", e: p });
+  if (d.role === "S") for (const i of DBD.items) pool.push({ kind: "items", e: i });
+  else for (const k of DBD.killers) pool.push({ kind: "killers", e: k });
+  for (const a of DBD.addons) if (a.role === d.role) pool.push({ kind: "addons", e: a });
+  for (const o of DBD.offerings) if (o.role === "both" || o.role === d.role) pool.push({ kind: "offerings", e: o });
+  return pool;
+}
+function addonFits(a) {
+  const d = ui.draft;
+  if (a.role === "K") return d.killer === a.killer ? null : (d.killer ? `É do poder de The ${a.killer}` : `Escolha The ${a.killer} primeiro`);
+  const it = d.item && byName.items.get(d.item);
+  if (!it) return `Escolha um item de ${CAT_PT[a.category] || a.category} primeiro`;
+  return it.category === a.category ? null : `Só serve em ${CAT_PT[a.category] || a.category}`;
+}
+function searchResults(q) {
+  q = fold(q.trim());
+  if (!q) return [];
+  const scored = [];
+  for (const x of searchPool()) {
+    const n = (x.kind === "killers" ? "The " + x.e.name + " " + x.e.name + " " + (x.e.realName || "") + " " + x.e.power : x.e.name);
+    const n2 = fold(n);
+    const i = n2.indexOf(q);
+    if (i < 0) continue;
+    const wordStart = i === 0 || /[\s:'"(-]/.test(n2[i - 1]);
+    scored.push({ ...x, s: (i === 0 ? 0 : wordStart ? 1 : 2) * 1000 + n2.length });
+  }
+  return scored.sort((a, b) => a.s - b.s).slice(0, 60);
+}
+async function openSearch() {
+  if (ui.view !== "build") return;
+  const layer = $("#layer");
+  if ($(".modal.search-modal")) return;
+  const veil = document.createElement("div");
+  veil.className = "veil";
+  const m = document.createElement("div");
+  m.className = "modal search-modal";
+  m.style.setProperty("--w", "820px");
+  m.innerHTML = `<div class="modal-head"><h3>Pesquisar por nome${helpBtn("search")}</h3><button class="x-btn" data-sclose>${XSVG}</button></div>
+    <div class="modal-body" style="padding-top:4px">
+      <div class="search" style="position:relative"><svg viewBox="0 0 16 16" style="position:absolute;left:11px;top:11px;width:14px;height:14px;color:var(--ink-4)"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <input class="field" id="gsearch" style="padding-left:32px;height:38px;font-size:14px" placeholder="Digite o nome em inglês: perk, item, add-on, oferenda${ui.draft.role === "K" ? " ou killer" : ""}…" spellcheck="false" autocomplete="off"></div>
+      <div id="gres" style="margin-top:12px"><div class="inv-hint" style="padding:26px">Ex.: “Adrenaline”, “Commodious”, “Brand New Part”, “Streamers”.</div></div>
+    </div>`;
+  const close = () => { veil.classList.add("out"); m.classList.add("out"); document.removeEventListener("keydown", onKey); setTimeout(() => { veil.remove(); m.remove(); }, 180); };
+  const draw = () => {
+    const q = $("#gsearch", m).value;
+    const res = searchResults(q);
+    $("#gres", m).innerHTML = !q.trim() ? `<div class="inv-hint" style="padding:26px">Ex.: “Adrenaline”, “Commodious”, “Brand New Part”, “Streamers”.</div>`
+      : !res.length ? `<div class="inv-hint" style="padding:26px">Nada com “${esc(q)}”.</div>`
+      : res.map((x, i) => {
+        const why = x.kind === "addons" ? addonFits(x.e) : null;
+        const sub = x.kind === "perks" ? (x.e.owner ? `Perk de ${esc(x.e.owner)}` : "Perk geral")
+          : x.kind === "items" ? esc(CAT_PT[x.e.category] || x.e.category)
+          : x.kind === "addons" ? esc(x.e.role === "K" ? `Add-on · The ${x.e.killer}` : `Add-on · ${CAT_PT[x.e.category] || x.e.category}`)
+          : x.kind === "killers" ? esc(x.e.power) : "Oferenda";
+        const ic = x.kind === "killers" ? killerTile(x.e) : tile(x.kind, x.e, 3);
+        return `<button class="opt ${why ? "taken" : ""}" data-gpick="${i}" ${why ? `title="${esc(why)}"` : ""}>
+          <span class="o-ic">${ic}</span>
+          <span class="o-name"><b>${esc(x.kind === "killers" ? "The " + x.e.name : x.e.name)}</b><span class="rar ${x.e.rarity || ""}" style="${x.e.rarity ? "" : "display:none"}">${RAR_PT[x.e.rarity] || ""}</span><span>${KIND_PT[x.kind]} · ${sub}</span>${why ? `<span style="color:var(--amber)">${esc(why)}</span>` : ""}</span>
+          <span class="o-desc desc">${x.kind === "killers" ? x.e.powerDesc : x.e.desc}</span></button>`;
+      }).join("");
+    m._res = res;
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); if (e.key === "Enter") { const b = $("[data-gpick]:not(.taken)", m); if (b) b.click(); } };
+  m.addEventListener("input", draw);
+  m.addEventListener("click", (e) => {
+    if (e.target.closest("[data-sclose]")) return close();
+    const b = e.target.closest("[data-gpick]");
+    if (!b) return;
+    const x = m._res[+b.dataset.gpick];
+    if (equipFromSearch(x)) close();
+  });
+  veil.addEventListener("click", close);
+  document.addEventListener("keydown", onKey);
+  layer.append(veil, m);
+  setTimeout(() => $("#gsearch", m).focus(), 30);
+}
+function equipFromSearch(x) {
+  const d = ui.draft;
+  const name = x.e.name;
+  if (x.kind === "perks") {
+    if (d.perks.includes(name)) { toast("Essa perk já está equipada."); return false; }
+    const active = ui.slot && ui.slot.startsWith("perk") ? +ui.slot.slice(4) : -1;
+    const empty = d.perks.findIndex((p) => !p);
+    const target = active >= 0 && !d.perks[active] ? active : empty >= 0 ? empty : active;
+    if (target < 0) { toast("Os 4 espaços de perk estão ocupados. Clique na perk que quer trocar e pesquise de novo."); return false; }
+    ui.slot = "perk" + target;
+  } else if (x.kind === "addons") {
+    const why = addonFits(x.e);
+    if (why) { toast(why + "."); return false; }
+    if (d.addons.includes(name)) { toast("Esse add-on já está equipado."); return false; }
+    const active = ui.slot && ui.slot.startsWith("addon") ? +ui.slot.slice(5) : -1;
+    const empty = d.addons.findIndex((a) => !a);
+    const target = active >= 0 && !d.addons[active] ? active : empty >= 0 ? empty : active;
+    if (target < 0) { toast("Os 2 espaços de add-on estão ocupados. Clique no que quer trocar e pesquise de novo."); return false; }
+    ui.slot = "addon" + target;
+  } else if (x.kind === "items") ui.slot = "item";
+  else if (x.kind === "killers") ui.slot = "killer";
+  else ui.slot = "offering";
+  ui.search = ""; ui.filter = "all";
+  pick(name);
+  toast(`${x.kind === "killers" ? "The " + name : name} equipado.`);
+  return true;
+}
+
+/* ───────────── navigation ───────────── */
+async function confirmLeave() {
+  if (!isDirty()) return true;
+  const r = await modal({
+    title: "Salvar alterações?",
+    body: `<p class="dlg-text">O perfil <b>${esc(ui.draft.name || "Sem nome")}</b> tem mudanças que ainda não foram salvas.</p>`,
+    actions: [
+      { label: "Cancelar", cls: "ghost", value: () => "cancel" },
+      { label: "Descartar", cls: "danger", value: () => "discard" },
+      { label: "Salvar", cls: "primary", def: true, value: () => "save" },
+    ],
+  });
+  if (r === "save") { await saveDraft(); return true; }
+  return r === "discard";
+}
+const UIC = (n) => `img/ui/${n}.webp`;
+/* ───────────── 7. etiquetas ───────────── */
+function allTags(list) {
+  const n = new Map();
+  for (const p of list) for (const t of p.tags || []) n.set(t, (n.get(t) || 0) + 1);
+  return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR"));
+}
+function tagsBlock() {
+  const d = ui.draft;
+  const known = allTags(store.profiles).map(([t]) => t).filter((t) => !(d.tags || []).includes(t));
+  return `<div class="sum-block"><h5>Etiquetas${helpBtn("tags")}</h5><div class="tagbox">
+    ${(d.tags || []).map((t, i) => `<span class="tagchip no-tr">${esc(t)}<button data-untag="${i}" title="Tirar etiqueta" aria-label="Tirar etiqueta">${XSVG}</button></span>`).join("")}
+    ${(d.tags || []).length < 8 ? `<input class="field tagin" id="btag" maxlength="24" list="btaglist" placeholder="Nova etiqueta + Enter" spellcheck="false" autocomplete="off"><datalist id="btaglist">${known.map((t) => `<option value="${esc(t)}">`).join("")}</datalist>` : ""}
+  </div></div>`;
+}
+function addTag(raw) {
+  const t = String(raw || "").replace(/\s+/g, " ").trim().slice(0, 24);
+  const d = ui.draft;
+  if (!t) return;
+  d.tags ||= [];
+  if (d.tags.some((x) => fold(x) === fold(t))) { toast("Essa etiqueta já está no perfil."); return; }
+  if (d.tags.length >= 8) { toast("No máximo 8 etiquetas por perfil."); return; }
+  pushUndo();
+  const same = allTags(store.profiles).find(([x]) => fold(x) === fold(t)); // reuse the existing spelling
+  d.tags.push(same ? same[0] : t);
+  markDirty();
+  renderSummary();
+  const f = $("#btag"); if (f) f.focus();
+}
+
+/* ───────────── 8. estados ───────────── */
+const STATUS_LIST = ["Haste", "Hindered", "Endurance", "Exposed", "Exhausted", "Blindness", "Broken", "Deep Wound", "Mangled", "Haemorrhage", "Oblivious", "Undetectable", "Incapacitated", "Expertise", "Cursed", "Madness", "Reassurance", "Lullaby"];
+const STATUS_RE = STATUS_LIST.map((st) => [st, new RegExp(`\\b${st.replace(" ", "\\s+")}\\b`)]);
+function statusesOf(e) {
+  const t = e.text || e.desc || "";
+  return STATUS_RE.filter(([, re]) => re.test(t)).map(([st]) => st);
+}
+
+/* ───────────── 9. personagem do perfil ───────────── */
+const CHARS = new Map(ROSTER.survivors.map((c) => [c.name, c]));
+const charOf = (n) => CHARS.get(n) || null;
+function charSlot(d) {
+  const c = d.char && charOf(d.char);
+  return `<button class="bchar ${c ? "" : "empty"}" data-act="char" title="${c ? esc(c.name) + " · clique para trocar o personagem" : "Escolher personagem"}" aria-label="Personagem">
+      ${c ? `<img src="${c.img}" alt="">` : `<img class="sil" src="${UIC("survivor")}" alt=""><i>+</i>`}</button>`;
+}
+async function pickChar() {
+  const d = ui.draft;
+  const perksOf = (name) => DBD.perks.filter((p) => p.owner === name).length;
+  const grid = (q) => ROSTER.survivors.filter((c) => !q || fold(c.name).includes(fold(q))).map((c) => `
+    <button class="chpick ${d.char === c.name ? "on" : ""}" data-mval="${esc(c.name)}" title="${esc(c.name)}"><img src="${c.img}" alt="" loading="lazy"><b class="no-tr">${esc(c.name)}</b>${perksOf(c.name) ? `<span>${perksOf(c.name)} perks</span>` : ""}</button>`).join("");
+  setTimeout(() => {
+    const f = $("#chq"); if (!f) return;
+    f.addEventListener("input", () => { $("#chgrid").innerHTML = grid(f.value); });
+  }, 0);
+  const r = await modal({
+    title: "Personagem da build", w: 860, help: "char",
+    body: `<p class="dlg-text">Escolha o Survivor que vai usar esta build. O retrato aparece no editor, nos cartões, no painel lateral, na imagem e na mini janela.</p>
+      <input class="field" id="chq" placeholder="Buscar personagem…" spellcheck="false" autocomplete="off"><div class="chgrid" id="chgrid">${grid("")}</div>`,
+    actions: [{ label: "Cancelar", cls: "ghost", value: () => undefined }, { label: "Sem personagem", value: () => "" }],
+  });
+  if (r === undefined || r === null) return;
+  if ((r || null) === (d.char || null)) return;
+  pushUndo();
+  d.char = r || null;
+  markDirty();
+  renderBuilder();
+}
+
+/* ───────────── 12. mini janela ───────────── */
+let miniOn = false, miniTimer = 0, miniPid = null;
+const MINIICON = `<svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="8" y="8" width="5" height="4" rx=".6" fill="currentColor"/></svg>`;
+/** Perfis que as setas da mini janela percorrem: os fixados (ou todos, se nenhum estiver fixado). */
+function miniCycle() {
+  const all = [...profilesOf("S"), ...profilesOf("K")].filter((p) => !String(p.id).startsWith("__tour"));
+  const pinned = all.filter((p) => p.pinned);
+  return pinned.length ? pinned : all;
+}
+function miniModel(d) {
+  if (!d) return null;
+  const en = I18N.lang === "en";
+  const T = (kind, e, tier = 3) => e ? { name: kind === "killers" ? "The " + e.name : e.name, img: e.img, bg: kind === "killers" ? null : bgFor(kind, e, tier) } : null;
+  const K = d.role === "K";
+  const main = K ? T("killers", d.killer && killers.get(d.killer)) : T("items", d.item && byName.items.get(d.item));
+  const c = !K && d.char && charOf(d.char);
+  const cyc = miniCycle(), at = cyc.findIndex((p) => p.id === d.id);
+  return {
+    lang: I18N.lang, cb: !!store.prefs.cb, name: d.name || (en ? "No name" : "Sem nome"), role: d.role,
+    nav: cyc.length > 1, pos: at >= 0 && cyc.length > 1 ? `${at + 1}/${cyc.length}` : "",
+    char: c ? { name: c.name, img: c.img } : null, main,
+    addons: d.addons.map((n) => T("addons", n && byName.addons.get(n))),
+    offering: T("offerings", d.offering && byName.offerings.get(d.offering)),
+    perks: d.perks.map((n, i) => { const e = n && byName.perks.get(n); return e ? { ...T("perks", e, d.tiers[i]), tier: d.tiers[i] } : null; }),
+    bonuses: totalsOf(d).slice(0, 6).map((x) => [statName(x.stat), tr(fmtPct(x.total)).replace(/(\d),(\d)/g, en ? "$1.$2" : "$1,$2"), x.total > 0]),
+    notes: d.notes || "",
+    labels: en ? { bonuses: "Total bonuses", notes: "Notes", pin: "Always on top", close: "Close", prev: "Previous pinned profile", next: "Next pinned profile" }
+      : { bonuses: "Total de bônus", notes: "Notas", pin: "Sempre por cima", close: "Fechar", prev: "Perfil fixado anterior", next: "Próximo perfil fixado" },
+  };
+}
+/** O que a mini janela mostra: o rascunho aberto (se for o mesmo perfil) ou o perfil salvo. */
+function miniSource() {
+  if (ui.draft && (!miniPid || ui.draft.id === miniPid)) return ui.draft;
+  return store.profiles.find((p) => p.id === miniPid) || ui.draft || miniCycle()[0] || null;
+}
+async function openMini() {
+  if (!invoke) return toast("A mini janela só funciona no programa (EXE).");
+  const src = ui.draft || miniSource();
+  if (!src) return toast("Crie um perfil primeiro: a mini janela mostra uma build.");
+  miniPid = src.id;
+  try { await invoke("open_mini", { json: JSON.stringify(miniModel(src)) }); miniOn = true; }
+  catch (e) { toast("Não consegui abrir a mini janela: " + e); }
+}
+function pushMini(force) {
+  if (!force && ui.draft && miniPid && ui.draft.id !== miniPid) return; // mini mostra outro perfil
+  clearTimeout(miniTimer);
+  miniTimer = setTimeout(() => { const m = miniModel(miniSource()); if (m && invoke) invoke("update_mini", { json: JSON.stringify(m) }).catch(() => {}); }, 150);
+}
+function miniNav(dir) {
+  const cyc = miniCycle();
+  if (!cyc.length) return;
+  const at = cyc.findIndex((p) => p.id === miniPid);
+  const nx = cyc[((at < 0 ? 0 : at + dir) % cyc.length + cyc.length) % cyc.length];
+  miniPid = nx.id;
+  const src = ui.draft && ui.draft.id === nx.id ? ui.draft : nx;
+  if (invoke) invoke("update_mini", { json: JSON.stringify(miniModel(src)) }).catch(() => {});
+}
+if (tauri) {
+  tauri.event.listen("mini-nav", (e) => miniNav(+e.payload || 1));
+  tauri.event.listen("mini-hotkey", () => openMini());
+}
+
+/* ───────────── 3. ranking por efeito ───────────── */
+function rankPool(d) {
+  const okRole = (e) => !e.role || e.role === "both" || e.role === d.role;
+  const pool = [];
+  for (const p of DBD.perks) if (p.role === d.role) pool.push(["perks", p]);
+  if (d.role === "S") for (const it of DBD.items) pool.push(["items", it]);
+  for (const a of DBD.addons) if (okRole(a)) pool.push(["addons", a]);
+  for (const o of DBD.offerings) if (okRole(o)) pool.push(["offerings", o]);
+  return pool.filter(([, e]) => (e.mods || []).length);
+}
+async function openRanking() {
+  const d = ui.draft;
+  if (!d) return;
+  const pool = rankPool(d);
+  const count = {};
+  for (const [, e] of pool) for (const m of e.mods) count[m.stat] = (count[m.stat] || 0) + 1;
+  const stats = Object.keys(count).sort((a, b) => count[b] - count[a] || statName(a).localeCompare(statName(b)));
+  let stat = ui.rankStat && count[ui.rankStat] ? ui.rankStat : stats[0];
+  let kinds = ui.rankKinds || "all";
+  const KN = { perks: "Perk", items: "Item", addons: "Add-on", offerings: "Oferenda" };
+  const list = () => {
+    const rows = [];
+    for (const [kind, e] of pool) {
+      if (kinds !== "all" && kind !== kinds) continue;
+      (e.mods || []).forEach((m) => { if (m.stat === stat) rows.push({ kind, e, v: modValue(m, 3), tiers: m.v.length > 1 ? m.v : null }); });
+    }
+    rows.sort((a, b) => b.v - a.v);
+    return rows.slice(0, 60).map((r, i) => {
+      const fit = r.kind === "addons" ? addonFits(r.e) : null;
+      const tiers = r.tiers ? `<small>${r.tiers.map((v, k) => `${"I".repeat(k + 1)} ${fmtPct(v)}`).join(" · ")}</small>` : "";
+      return `<div class="rk-row"><span class="rk-n">${i + 1}</span><span class="rk-ic">${tile(r.kind, r.e, 3)}</span>
+        <span class="rk-name"><b class="no-tr">${esc(r.e.name)}</b><span>${KN[r.kind]}${r.e.owner ? " · " + esc(r.e.owner) : r.e.killer ? " · The " + esc(r.e.killer) : r.e.category ? " · " + esc(CAT_PT[r.e.category] || r.e.category) : ""}${fit ? ` · <em>${esc(fit)}</em>` : ""}</span></span>
+        <span class="rk-v ${r.v > 0 ? "pos" : "neg"}">${fmtPct(r.v)}${tiers}</span>
+        <button class="btn sm" data-mval="${r.kind}|${esc(r.e.name)}" ${fit ? "disabled" : ""}>Equipar</button></div>`;
+    }).join("") || `<p class="sum-empty">Nada com esse efeito neste lado.</p>`;
+  };
+  const draw = () => { $("#rklist").innerHTML = list(); translateDom($("#rklist")); };
+  setTimeout(() => {
+    $("#rkstat")?.addEventListener("change", (ev) => { stat = ui.rankStat = ev.target.value; draw(); });
+    $("#rkkind")?.addEventListener("change", (ev) => { kinds = ui.rankKinds = ev.target.value; draw(); });
+  }, 0);
+  const r = await modal({
+    title: "Ranking por efeito", w: 820, help: "ranking",
+    body: `<p class="dlg-text">Todas as peças deste lado que dão o efeito escolhido, do maior para o menor valor (perks no tier III; os outros tiers aparecem embaixo do número).</p>
+      <div class="rk-pick"><select class="field" id="rkstat">${stats.map((st) => `<option value="${esc(st)}" ${st === stat ? "selected" : ""}>${esc(statName(st))} (${count[st]})</option>`).join("")}</select>
+      <select class="field" id="rkkind">${[["all", "Todas as peças"], ["perks", "Só perks"], ...(d.role === "S" ? [["items", "Só itens"]] : []), ["addons", "Só add-ons"], ["offerings", "Só oferendas"]].map(([k, l]) => `<option value="${k}" ${k === kinds ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div class="rk-list" id="rklist">${list()}</div>`,
+    actions: [{ label: "Fechar", cls: "primary", def: true, value: () => null }],
+  });
+  if (!r) return;
+  const [kind, name] = r.split("|");
+  const e = (kind === "perks" ? byName.perks : kind === "items" ? byName.items : kind === "addons" ? byName.addons : byName.offerings).get(name);
+  if (e) equipFromSearch({ kind, e });
+}
+
+/* ───────────── 2. builds de equipe (SWF) ───────────── */
+const SWF_KEY = ["gen", "heal", "hook", "chase", "aura", "info", "totem", "end", "stealth", "items"];
+function teamReport(members) {
+  const cover = {}, perkBy = new Map(), offBy = new Map(), items = [];
+  for (const m of members) {
+    for (const x of equippedOf(m)) {
+      const w = x.kind === "perks" ? 1 : x.kind === "items" ? 0.75 : x.kind === "addons" ? 0.5 : 0.25;
+      for (const t of (x.e._tags ||= tagsOf(x.e, "S"))) (cover[t] ||= { v: 0, who: new Set() }), cover[t].v += w, cover[t].who.add(m.name || "?");
+    }
+    for (const n of m.perks.filter(Boolean)) perkBy.set(n, [...(perkBy.get(n) || []), m.name]);
+    if (m.offering) offBy.set(m.offering, [...(offBy.get(m.offering) || []), m.name]);
+    if (m.item) items.push(m.item);
+  }
+  const rows = SWF_KEY.filter((t) => TAGS[t] && TAGS[t].roles.includes("S")).map((t) => [t, cover[t] || { v: 0, who: new Set() }]);
+  const max = Math.max(2, ...rows.map(([, c]) => c.v));
+  return {
+    bars: rows.map(([t, c]) => `<div class="pbar swf ${c.v ? "" : "gap"}"><span>${esc(TAGS[t].label)}</span><i><b style="width:${Math.round(c.v / max * 100)}%"></b></i><em>${String(Math.round(c.v * 10) / 10).replace(".", ",")}</em><small class="no-tr">${[...c.who].map(esc).join(", ") || "—"}</small></div>`).join(""),
+    gaps: rows.filter(([, c]) => !c.v).map(([t]) => TAGS[t].label),
+    dupes: [...perkBy.entries()].filter(([, w]) => w.length > 1),
+    offDupes: [...offBy.entries()].filter(([, w]) => w.length > 1),
+    items,
+  };
+}
+async function openTeams() {
+  const surv = profilesOf("S").filter((p) => !String(p.id).startsWith("__tour"));
+  if (!surv.length) return toast("Crie pelo menos um perfil de Survivor para montar um time.");
+  store.teams ||= [];
+  const BOX = "swfbox" + Date.now(), PICK = "swfpick" + Date.now();
+  let cur = store.teams.find((t) => t.id === ui.teamId) || store.teams[0] || null;
+  const opts = (sel) => `<option value="">— vazio —</option>` + surv.map((p) => `<option value="${p.id}" ${p.id === sel ? "selected" : ""}>${esc(p.name || "Sem nome")}</option>`).join("");
+  const draw = () => {
+    const box = $("#" + BOX);
+    if (!box) return;
+    if (!cur) { box.innerHTML = `<p class="dlg-text">Você ainda não tem times. Clique em <b>Novo time</b> para juntar até 4 builds de Survivor e ver o que o grupo cobre.</p>`; translateDom(box); return; }
+    const mem = cur.members.map((id) => store.profiles.find((p) => p.id === id)).filter(Boolean);
+    const rep = teamReport(mem);
+    box.innerHTML = `<div class="swf-head"><input class="field" id="swfname" maxlength="40" value="${esc(cur.name)}" spellcheck="false"></div>
+      <div class="swf-slots">${[0, 1, 2, 3].map((i) => { const p = store.profiles.find((x) => x.id === cur.members[i]); const ch = p && p.char && charOf(p.char);
+        return `<label class="swf-slot"><span class="swf-av">${ch ? `<img src="${ch.img}" alt="">` : `<img class="sil" src="${UIC("survivor")}" alt="">`}</span><select class="field swfsel" data-swf="${i}">${opts(cur.members[i])}</select></label>`; }).join("")}</div>
+      ${mem.length ? `<h6 class="upd-h">Cobertura do grupo</h6><div class="swf-bars">${rep.bars}</div>
+      ${rep.gaps.length ? `<p class="ov-warn">Ninguém cobre: ${rep.gaps.map(esc).join(", ")}.</p>` : `<p class="dlg-text">O grupo cobre todas as funções principais.</p>`}
+      ${rep.dupes.length ? `<p class="ov-warn">Perks repetidas: ${rep.dupes.map(([n, w]) => `<b class="no-tr">${esc(n)}</b> (${w.map(esc).join(", ")})`).join("; ")}.</p>` : ""}
+      ${rep.offDupes.length ? `<p class="ov-warn">Oferendas iguais: ${rep.offDupes.map(([n, w]) => `<b class="no-tr">${esc(n)}</b> (${w.map(esc).join(", ")})`).join("; ")}.</p>` : ""}
+      <p class="dlg-text"><b>Itens:</b> <span class="no-tr">${rep.items.map(esc).join(", ") || "nenhum"}</span>.</p>` : `<p class="dlg-text">Escolha as builds de cada jogador acima.</p>`}`;
+    translateDom(box);
+    $("#" + BOX + " #swfname").addEventListener("input", (ev) => { cur.name = ev.target.value.trim() || "Time"; saveStore(); });
+    box.querySelectorAll(".swfsel").forEach((sel) => sel.addEventListener("change", () => { cur.members[+sel.dataset.swf] = sel.value || null; saveStore(); draw(); }));
+  };
+  const teamOpts = () => store.teams.map((t) => `<option value="${t.id}" ${cur && t.id === cur.id ? "selected" : ""}>${esc(t.name)}</option>`).join("");
+  setTimeout(() => {
+    draw();
+    $("#" + PICK)?.addEventListener("change", (ev) => { cur = store.teams.find((t) => t.id === ev.target.value) || null; ui.teamId = cur && cur.id; draw(); });
+  }, 0);
+  const r = await modal({
+    title: "Builds de equipe (SWF)", w: 900, help: "swf",
+    body: `<div class="swf-top">${store.teams.length ? `<select class="field" id="${PICK}">${teamOpts()}</select>` : ""}</div><div id="${BOX}"></div>`,
+    actions: [{ label: "Fechar", cls: "ghost", value: () => null }, ...(cur ? [{ label: "Excluir time", cls: "danger", value: () => "del" }, { label: "Copiar time", value: () => "copy" }] : []), { label: "Novo time", cls: "primary", value: () => "new" }],
+  });
+  if (r === "new") {
+    const t = { id: uid(), name: `Time ${store.teams.length + 1}`, members: [ui.draft && ui.draft.role === "S" ? ui.draft.id : null, null, null, null] };
+    store.teams.push(t); ui.teamId = t.id; await saveStore(); return openTeams();
+  }
+  if (r === "del" && cur) {
+    const ok = await modal({ title: "Excluir time?", body: `<p class="dlg-text">O time <b class="no-tr">${esc(cur.name)}</b> será apagado. Os perfis continuam salvos.</p>`, actions: [{ label: "Cancelar", cls: "ghost", value: () => false }, { label: "Excluir", cls: "danger", def: true, value: () => true }] });
+    if (ok) { store.teams = store.teams.filter((t) => t !== cur); ui.teamId = null; await saveStore(); }
+    return openTeams();
+  }
+  if (r === "copy" && cur) {
+    const mem = cur.members.map((id) => store.profiles.find((p) => p.id === id)).filter(Boolean);
+    const rep = teamReport(mem);
+    const txt = [`${cur.name} (SWF, ${mem.length} ${mem.length === 1 ? "build" : "builds"})`, "", ...mem.map((m) => shareText(m) + "\n"),
+      rep.gaps.length ? `Ninguém cobre: ${rep.gaps.join(", ")}.` : "O grupo cobre todas as funções principais."].join("\n");
+    await copy(txt, "Time copiado: o texto tem a build e o código de cada jogador.");
+    return openTeams();
+  }
+}
+
+/* ───────────── 9. ações em lote ───────────── */
+function batchBar() {
+  if (!ui.sel) return "";
+  const n = ui.sel.size;
+  return `<div class="batch"><b>${n} ${n === 1 ? "selecionado" : "selecionados"}</b>
+    <button class="fchip" data-batch="all">Selecionar todos</button><span class="fsep"></span>
+    <button class="fchip" data-batch="pin" ${n ? "" : "disabled"}>Fixar</button><button class="fchip" data-batch="unpin" ${n ? "" : "disabled"}>Desafixar</button>
+    <button class="fchip" data-batch="tag" ${n ? "" : "disabled"}>Etiquetar…</button><button class="fchip" data-batch="untag" ${n ? "" : "disabled"}>Tirar etiqueta…</button>
+    <button class="fchip" data-batch="file" ${n ? "" : "disabled"}>Salvar em arquivo</button><button class="fchip danger" data-batch="del" ${n ? "" : "disabled"}>Excluir</button>
+    <span style="flex:1"></span><button class="fchip ghost" data-batch="exit">Concluir</button></div>`;
+}
+async function batchAction(k) {
+  const sel = () => store.profiles.filter((p) => ui.sel.has(p.id));
+  if (k === "exit") { ui.sel = null; return renderList(); }
+  if (k === "all") { const vis = [...document.querySelectorAll(".pgrid .pcard[data-pdrag]")].map((c) => c.dataset.pdrag); ui.sel = new Set(vis.every((id) => ui.sel.has(id)) ? [] : vis); return renderList(); }
+  if (k === "pin" || k === "unpin") { for (const p of sel()) p.pinned = k === "pin"; await saveStore(); renderRail(); toast(k === "pin" ? "Perfis fixados." : "Perfis desafixados."); return renderList(); }
+  if (k === "tag") {
+    const t = await modal({ title: "Etiquetar perfis", body: `<label class="lab">Etiqueta para os ${ui.sel.size} perfis</label><input class="field" id="bt" maxlength="24" list="btl" spellcheck="false" autocomplete="off" placeholder="Ex.: Torneio"><datalist id="btl">${allTags(store.profiles).map(([x]) => `<option value="${esc(x)}">`).join("")}</datalist>`,
+      actions: [{ label: "Cancelar", cls: "ghost", value: () => null }, { label: "Etiquetar", cls: "primary", def: true, value: (m) => m.querySelector("#bt").value }] });
+    const tag = String(t || "").replace(/\s+/g, " ").trim().slice(0, 24);
+    if (!tag) return;
+    const same = allTags(store.profiles).find(([x]) => fold(x) === fold(tag)); const name = same ? same[0] : tag;
+    let skipped = 0;
+    for (const p of sel()) { p.tags ||= []; if (p.tags.some((x) => fold(x) === fold(name))) continue; if (p.tags.length >= 8) { skipped++; continue; } p.tags.push(name); }
+    await saveStore(); toast(skipped ? `Etiqueta adicionada (${skipped} perfil(s) já tinham 8 etiquetas).` : "Etiqueta adicionada."); return renderList();
+  }
+  if (k === "untag") {
+    const tags = allTags(sel());
+    if (!tags.length) return toast("Os perfis selecionados não têm etiquetas.");
+    const t = await modal({ title: "Tirar etiqueta", body: `<label class="lab">Etiqueta</label><select class="field" id="bt">${tags.map(([x, n]) => `<option value="${esc(x)}">${esc(x)} (${n})</option>`).join("")}</select>`,
+      actions: [{ label: "Cancelar", cls: "ghost", value: () => null }, { label: "Tirar", cls: "primary", def: true, value: (m) => m.querySelector("#bt").value }] });
+    if (!t) return;
+    for (const p of sel()) p.tags = (p.tags || []).filter((x) => x !== t);
+    await saveStore(); toast("Etiqueta removida."); return renderList();
+  }
+  if (k === "file") {
+    const ps = sel();
+    const json = JSON.stringify({ app: "DBD Builds", v: 1, date: new Date().toISOString(), profiles: ps }, null, 1);
+    const fname = ps.length === 1 ? ((ps[0].name || "perfil").replace(/[\\/:*?"<>|]+/g, "-").trim() || "perfil") + ".json" : `${ps.length} perfis.json`;
+    if (!invoke) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([json], { type: "application/json" })); a.download = fname; a.click(); return; }
+    try { const path = await invoke("save_profile_as", { json, name: fname }); if (path) toast("Perfis salvos em " + path); } catch (e) { toast("Erro ao salvar: " + e); }
+    return;
+  }
+  if (k === "del") {
+    const ps = sel();
+    const ok = await modal({ title: "Excluir perfis?", body: `<p class="dlg-text">Vai excluir <b>${ps.length}</b> ${ps.length === 1 ? "perfil" : "perfis"}: <span class="no-tr">${ps.slice(0, 8).map((p) => esc(p.name || "Sem nome")).join(", ")}${ps.length > 8 ? "…" : ""}</span>.</p><p class="dlg-text">Não dá para desfazer (os backups automáticos continuam com eles).</p>`,
+      actions: [{ label: "Cancelar", cls: "ghost", value: () => false }, { label: "Excluir", cls: "danger", def: true, value: () => true }] });
+    if (!ok) return;
+    const ids = new Set(ps.map((p) => p.id));
+    store.profiles = store.profiles.filter((p) => !ids.has(p.id));
+    for (const t of store.teams || []) t.members = t.members.map((id) => (ids.has(id) ? null : id));
+    ui.sel = new Set();
+    await saveStore(); renderRail(); toast(`${ps.length} ${ps.length === 1 ? "perfil excluído" : "perfis excluídos"}.`); return renderList();
+  }
+}
+
+/* ───────────── configurações ───────────── */
+const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.2 4.6-1.9 1.1.2 2.2-1.6 1.6-2.2-.2-1.1 1.9h-2.3l-1.1-1.9-2.2.2-1.6-1.6.2-2.2-1.9-1.1v-2.3l1.9-1.1-.2-2.2 1.6-1.6 2.2.2 1.1-1.9h2.3l1.1 1.9 2.2-.2 1.6 1.6-.2 2.2 1.9 1.1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const HOTKEYS = ["", "F6", "F7", "F8", "F9", "F10", "F11", "F12"];
+function applyCb() { document.documentElement.classList.toggle("cb", !!store.prefs.cb); }
+async function applyHotkey() {
+  if (!invoke) return;
+  try { await invoke("set_hotkey", { key: store.prefs.hotkey ?? "F9" }); }
+  catch (e) { toast("Não consegui registrar a tecla " + store.prefs.hotkey + ": " + e); }
+}
+function settingsBody() {
+  const pr = store.prefs;
+  const row = (id, on, title, desc) => `<label class="set-row"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span class="set-sw"></span><span class="set-tx"><b>${title}</b><small>${desc}</small></span></label>`;
+  const hk = pr.hotkey ?? "F9";
+  return `<div class="set-list">
+    ${row("set-cb", !!pr.cb, "Cores para daltonismo", "Troca o verde e o vermelho dos bônus por azul e laranja e acrescenta ▲ ▼ ao lado dos números (no programa, na imagem e na mini janela).")}
+    <div class="set-row"><span class="set-tx"><b>Tecla da mini janela</b><small>Mostra ou esconde a mini janela mesmo com o jogo em foco. Se ela nunca foi aberta, abre com a build aberta (ou o primeiro perfil fixado).</small></span>
+      <select class="field" id="set-hk">${HOTKEYS.map((k) => `<option value="${k}" ${k === hk ? "selected" : ""}>${k || "Desligada"}</option>`).join("")}</select></div>
+    ${row("set-patch", pr.patchCheck !== false, "Avisar quando o jogo tiver novidades", "Confere uma vez por dia, sem baixar nem aplicar nada, e acende o ! no ícone de atualizar.")}
+    ${row("set-bak", pr.autoBackup !== false, "Backup automático diário", "Guarda uma cópia de todos os perfis por dia em Documentos › DBD Builds › Automático (os 10 mais recentes).")}
+    <div class="set-row"><span class="set-tx"><b>Tamanho da interface</b><small>Também nos botões − e + ao lado das bandeiras (Ctrl −, Ctrl +, Ctrl 0).</small></span>
+      <span class="tb-zoom set-zoom"><button data-zoom="-1">−</button><button data-zoom="0" class="zv">${Math.round((pr.zoom || 1) * 100)}%</button><button data-zoom="1">+</button></span></div>
+  </div>`;
+}
+function openSettings() {
+  return modal({ title: "Configurações", w: 640, help: "settings", body: settingsBody(), actions: [{ label: "Fechar", cls: "primary", def: true, value: () => null }] });
+}
+async function settingChanged(t) {
+  const pr = store.prefs;
+  if (t.id === "set-cb") { pr.cb = t.checked; applyCb(); render(); if (miniOn) pushMini(true); }
+  else if (t.id === "set-hk") { pr.hotkey = t.value; await applyHotkey(); toast(t.value ? `Tecla da mini janela: ${t.value}.` : "Tecla da mini janela desligada."); }
+  else if (t.id === "set-patch") { pr.patchCheck = t.checked; if (!t.checked) { pr.updNotice = null; renderNav(); } }
+  else if (t.id === "set-bak") pr.autoBackup = t.checked;
+  else return false;
+  await saveStore();
+  return true;
+}
+
+/* ───────────── 19. zoom da interface ───────────── */
+const ZOOMS = [0.8, 0.9, 1, 1.1, 1.2, 1.3];
+async function setZoom(z) {
+  z = Math.min(1.3, Math.max(0.8, Math.round(z * 10) / 10));
+  let applied = z;
+  if (invoke) { try { applied = await invoke("set_zoom", { scale: z }); } catch { applied = z; } }
+  else document.documentElement.style.zoom = String(z);
+  if (applied < z - 0.001) toast(`Zoom limitado a ${Math.round(applied * 100)} % para a janela caber na tela.`);
+  store.prefs.zoom = applied;
+  saveStore();
+  renderLang();
+  const zv = $(".set-zoom .zv"); if (zv) zv.textContent = Math.round(applied * 100) + "%";
+}
+function stepZoom(dir) {
+  const cur = store.prefs.zoom || 1;
+  const i = ZOOMS.findIndex((z) => Math.abs(z - cur) < 0.05);
+  const next = dir === 0 ? 1 : ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i < 0 ? 2 : i) + dir))];
+  return setZoom(next);
+}
+
+/* ───────────── 14. backup automático · 15. aviso de patch ───────────── */
+const today = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+async function autoBackup() {
+  if (!invoke || !store.profiles.length || store.prefs.autoBackup === false) return;
+  const json = JSON.stringify({ app: "DBD Builds", v: 1, date: new Date().toISOString(), auto: true, profiles: store.profiles.filter((p) => !String(p.id).startsWith("__tour")), owned: store.owned }, null, 1);
+  try { await invoke("auto_backup", { json, day: today() }); } catch { /* silencioso: o backup manual continua disponível */ }
+}
+async function patchNotice() {
+  if (!invoke || store.prefs.updCheckDay === today() || store.prefs.patchCheck === false) return;
+  try {
+    const r = await quickCheck({ known: KNOWN, DBD, extra: EXTRA, fetchText: (url) => invoke("fetch_text", { url }) });
+    store.prefs.updCheckDay = today();
+    const prev = store.prefs.updNotice;
+    store.prefs.updNotice = r.novos + r.alterados ? { n: r.novos, c: r.alterados } : null;
+    await saveStore();
+    renderNav();
+    const nu = store.prefs.updNotice;
+    if (nu && (!prev || prev.n !== nu.n || prev.c !== nu.c)) toast(`Há dados novos do jogo: ${nu.n} novos e ${nu.c} com texto alterado. Clique em Atualizar dados do jogo (ícone com "!").`);
+  } catch { /* sem internet: tenta de novo na próxima abertura */ }
+}
+
+const TOURICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20.6 11.4-2.9 6.3-6.3 2.9 2.9-6.3z" fill="currentColor"/><circle cx="16" cy="16" r="1.4" fill="#141417"/><path d="M16 2.5v3M16 26.5v3M2.5 16h3M26.5 16h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+/* ───────────── tour guiado ───────────── */
+// perfil de exemplo só em memória: nunca é salvo; o estado da tela volta ao sair
+const TOUR_ID = "__tour__";
+function tourDemo(role) {
+  const en = I18N.lang === "en";
+  const p = blank(role);
+  p.id = role === "S" ? TOUR_ID : TOUR_ID + "K";
+  p.name = en ? "Sample build (tour)" : "Build de exemplo (tour)";
+  p.updated = Date.now();
+  if (role === "S") {
+    Object.assign(p, { perks: ["Prove Thyself", "Resilience", "Sprint Burst", "Botany Knowledge"], item: "Commodious Toolbox", addons: ["Wire Spool", null], offering: "Bloody Party Streamers",
+      char: charOf("Meg Thomas") ? "Meg Thomas" : null, tags: ["Gen rush", "Solo"],
+      notes: en ? "Gen rush: repair together and run away with Sprint Burst." : "Gen rush: consertar em grupo e fugir com Sprint Burst." });
+  } else Object.assign(p, { perks: ["Hex: Ruin", "Hex: Undying", null, null], killer: "Trapper" });
+  for (const k of ["perks", "addons"]) p[k] = p[k].map((n) => (n && (byName[k].get(n) ? n : null)));
+  if (p.item && !byName.items.get(p.item)) p.item = null;
+  if (p.offering && !byName.offerings.get(p.offering)) p.offering = null;
+  if (p.killer && !killers.get(p.killer)) p.killer = DBD.killers[0].name;
+  return p;
+}
+let tourSnap = null, tourAt = "";
+const tourApi = {
+  lang: () => I18N.lang,
+  async prepare(at, slot) {
+    const key = at + "|" + (slot || "");
+    if (key === tourAt) return;
+    const prevAt = tourAt.split("|")[0];
+    tourAt = key;
+    // the sample profile exists only on the list/editor steps (home counts stay real)
+    const has = store.profiles.some((x) => x.id === TOUR_ID);
+    if (at === "home" && has) store.profiles = store.profiles.filter((x) => x.id !== TOUR_ID);
+    if (at !== "home" && !has) store.profiles.push(tourDemo("S"));
+    if (at === "home") { ui.view = "home"; ui.role = null; ui.draft = null; ui.slot = null; }
+    else if (at === "list") { ui.view = "list"; ui.role = "S"; ui.draft = null; ui.slot = null; ui.listQ = ""; }
+    else {
+      const role = at === "buildK" ? "K" : "S";
+      if (prevAt !== at || !ui.draft) {
+        ui.draft = tourDemo(role); ui.savedJson = JSON.stringify(ui.draft);
+        ui.undo = []; ui.redo = []; ui.locks = new Set(); ui.search = ""; ui.filter = "all"; ui.tag = null; ui.status = null; ui.ownedOnly = false;
+      }
+      ui.role = role; ui.view = "build"; ui.slot = slot || null; ui.search = ""; ui.filter = "all";
+    }
+    render();
+    await new Promise((r) => setTimeout(r, 60));
+  },
+  async restore() {
+    store.profiles = store.profiles.filter((x) => !String(x.id).startsWith(TOUR_ID));
+    if (tourSnap) Object.assign(ui, tourSnap);
+    tourSnap = null; tourAt = "";
+    render();
+  },
+};
+async function openTour() {
+  if ($(".modal")) return;
+  tourSnap = { ...ui, locks: new Set(ui.locks), undo: [...ui.undo], redo: [...ui.redo] };
+  tourAt = "";
+  return startTour(tourApi);
+}
+function renderNav() {
+  const b = (attr, icon, label, on) => `<button class="nv ${on ? "on" : ""}" ${attr} title="${label}" aria-label="${label}"><img src="${UIC(icon)}" alt=""></button>`;
+  $("#nav").innerHTML = b(`data-nav="home"`, "logo", "Início", ui.view === "home")
+    + `<span class="nv-sep"></span>`
+    + b(`data-role="S"`, "survivor", "Survivor", ui.view !== "home" && ui.role === "S")
+    + b(`data-role="K"`, "killer", "Killer", ui.view !== "home" && ui.role === "K")
+    + `<span style="flex:1"></span>`
+    + (ui.view === "build" ? b(`data-act="search"`, "loadout", "Pesquisar (Ctrl F)", false) : "")
+    + `<button class="nv nv-tour" data-act="tour" title="Tour pelo programa" aria-label="Tour pelo programa">${TOURICON}</button>`
+    + b(`data-act="shrine"`, "shrine", "Santuário dos Segredos da semana", false)
+    + (pendingTranslations(DBD).length ? b(`data-act="translations"`, "note", "Traduções pendentes", false).replace("</button>", `<span class="nv-badge">${pendingTranslations(DBD).length}</span></button>`) : "")
+    + b(`data-act="keys"`, "info", "Atalhos do teclado (?)", false)
+    + `<button class="nv nv-svg" data-act="settings" title="Configurações" aria-label="Configurações">${GEAR}</button>`
+    + (store.prefs && store.prefs.updNotice ? b(`data-act="update"`, "bloodweb", "Há dados novos do jogo: clique para ver e atualizar", false).replace("</button>", `<span class="nv-badge upd">!</span></button>`) : b(`data-act="update"`, "bloodweb", "Atualizar dados do jogo", false));
+}
+async function goBack() {
+  if ($(".modal")) return;
+  if (ui.view === "build") { if (!(await confirmLeave())) return; ui.view = "list"; ui.draft = null; ui.slot = null; return render(); }
+  if (ui.view === "list") { ui.view = "home"; ui.role = null; ui.sel = null; return render(); }
+}
+const BACK = `<button class="gback" data-act="back"><svg viewBox="0 0 10 16"><path d="M8 2 2 8l6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Voltar<kbd>Esc</kbd></button>`;
+function render() {
+  $("#shell").classList.toggle("no-rail", ui.view === "home"); // home: no side panel, content centred
+  renderNav();
+  renderRail();
+  if (ui.view === "home") renderHome();
+  else if (ui.view === "list") renderList();
+  else renderBuilder();
+}
+async function setRole(role) {
+  if (!(await confirmLeave())) return;
+  ui.role = role; ui.view = "list"; ui.draft = null; ui.slot = null;
+  render();
+}
+async function openProfile(id) {
+  if (ui.draft && ui.draft.id === id) return;
+  if (!(await confirmLeave())) return;
+  const p = store.profiles.find((x) => x.id === id);
+  if (!p) return;
+  ui.draft = JSON.parse(JSON.stringify(p));
+  ui.savedJson = JSON.stringify(ui.draft);
+  ui.role = p.role; ui.view = "build"; ui.slot = p.role === "K" && !p.killer ? "killer" : p.role === "S" && !p.item ? "perk0" : "perk0";
+  ui.search = ""; ui.filter = "all"; ui.tag = null; ui.status = null;
+  ui.undo = []; ui.redo = []; ui.locks = new Set();
+  render();
+}
+async function newProfile() {
+  if (!(await confirmLeave())) return;
+  const name = await askName();
+  if (!name) return;
+  const p = blank(ui.role);
+  p.name = name;
+  p.updated = Date.now();
+  store.profiles.push(p);
+  await saveStore();
+  ui.draft = null;
+  await openProfile(p.id);
+  ui.slot = ui.role === "K" ? "killer" : "perk0";
+  renderBuilder();
+}
+async function renameProfile(id) {
+  const p = store.profiles.find((x) => x.id === id);
+  const draftIsIt = ui.draft && ui.draft.id === id;
+  const current = draftIsIt ? ui.draft.name : p ? p.name : "";
+  const name = await askName(current || "Sem nome");
+  if (!name || name === current) return;
+  if (p) { p.name = name; p.updated = Date.now(); await saveStore(); }
+  if (draftIsIt) {
+    ui.draft.name = name;
+    if (ui.savedJson) { const sv = JSON.parse(ui.savedJson); sv.name = name; ui.savedJson = JSON.stringify(sv); }
+    const inp = $("#bname"); if (inp) inp.value = name;
+    markDirty();
+  }
+  toast("Nome do perfil atualizado.");
+  renderRail();
+  if (ui.view === "list") renderList();
+}
+async function saveDraft() {
+  const d = ui.draft;
+  d.name = (d.name || "").trim() || "Sem nome";
+  d.updated = Date.now();
+  const i = store.profiles.findIndex((p) => p.id === d.id);
+  const copy = JSON.parse(JSON.stringify(d));
+  if (i >= 0) store.profiles[i] = copy; else store.profiles.push(copy);
+  try {
+    await saveStore();
+    ui.savedJson = JSON.stringify(d);
+    toast("Perfil salvo.");
+    autoBackup();
+  } catch (e) {
+    toast("Erro ao salvar: " + e);
+  }
+  renderRail();
+  if (ui.view === "build") { const b = $(".dirty"); if (b) b.remove(); }
+}
+
+/* ───────────── 8. build aleatória ───────────── */
+const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
+function randomBuild() {
+  const d = ui.draft;
+  pushUndo();
+  const L = (k) => ui.locks.has(k);
+  const ownP = owned("perks"), ownK = owned("killers");
+  let pool = DBD.perks.filter((p) => p.role === d.role);
+  if (ownP.size) pool = pool.filter((p) => ownP.has(p.name));
+  const keep = d.perks.filter((n, i) => n && L("perk" + i));
+  for (let i = 0; i < 4; i++) {
+    if (L("perk" + i) && d.perks[i]) continue;
+    const opts = pool.filter((p) => !keep.includes(p.name));
+    d.perks[i] = opts.length ? pickOne(opts).name : null;
+    if (d.perks[i]) keep.push(d.perks[i]);
+  }
+  let addonPool;
+  if (d.role === "K") {
+    if (!(L("killer") && d.killer)) {
+      let ks = DBD.killers;
+      if (ownK.size) ks = ks.filter((k) => ownK.has(k.name));
+      const nk = pickOne(ks).name;
+      if (nk !== d.killer) { d.addons = [null, null]; ui.locks.delete("addon0"); ui.locks.delete("addon1"); }
+      d.killer = nk;
+    }
+    addonPool = DBD.addons.filter((a) => a.role === "K" && a.killer === d.killer);
+  } else {
+    if (!(L("item") && d.item)) {
+      const ni = pickOne(DBD.items.filter((i) => !["unused", "limited", "event"].includes(i.rarity) && DBD.addons.some((a) => a.role === "S" && a.category === i.category)));
+      if (!d.item || byName.items.get(d.item).category !== ni.category) { d.addons = [null, null]; ui.locks.delete("addon0"); ui.locks.delete("addon1"); }
+      d.item = ni.name;
+    }
+    const cat = byName.items.get(d.item).category;
+    addonPool = DBD.addons.filter((a) => a.role === "S" && a.category === cat);
+  }
+  for (let i = 0; i < 2; i++) {
+    if (L("addon" + i) && d.addons[i]) continue;
+    const opts = addonPool.filter((a) => !d.addons.includes(a.name) && a.rarity !== "unused");
+    d.addons[i] = opts.length ? pickOne(opts).name : null;
+  }
+  if (!(L("offering") && d.offering)) {
+    const offs = DBD.offerings.filter((o) => (o.role === "both" || o.role === d.role) && o.rarity !== "unused");
+    d.offering = pickOne(offs).name;
+  }
+  d.off = {};
+  renderBuilder();
+  toast(ownP.size ? "Build aleatória (só com as perks que você marcou como suas)." : "Build aleatória gerada. Trave o que quiser manter e role de novo.");
+}
+
+/* ───────────── 3. compartilhar, importar, backup ───────────── */
+function shareText(p) {
+  const tier = (i) => " " + "I".repeat(p.tiers[i] || 3);
+  const lines = [`${p.name || "Build"} (${p.role === "K" ? "Killer" : "Survivor"})`];
+  if (p.role === "K") lines.push(`Killer: ${p.killer ? "The " + p.killer : "-"}`); else { if (p.char) lines.push(`Personagem: ${p.char}`); lines.push(`Item: ${p.item || "-"}`); }
+  lines.push(`Add-ons: ${p.addons.filter(Boolean).join(", ") || "-"}`);
+  lines.push(`Oferenda: ${p.offering || "-"}`);
+  lines.push(`Perks: ${p.perks.map((n, i) => (n ? n + tier(i) : null)).filter(Boolean).join(", ") || "-"}`);
+  if (p.notes) lines.push(`Notas: ${p.notes}`);
+  lines.push(`Código (DBD Builds): ${encodeBuild(p)}`);
+  return lines.join("\n");
+}
+async function copy(txt, msg) {
+  try { await navigator.clipboard.writeText(txt); toast(msg); } catch { toast("Não consegui copiar. Selecione o texto e use Ctrl+C."); }
+}
+async function shareBuild(p) {
+  const txt = shareText(p);
+  const r = await modal({
+    title: "Compartilhar build", w: 640, help: "share",
+    body: `<p class="dlg-text">Cole este texto no Discord ou onde quiser. Quem tiver o DBD Builds importa com o botão <b>Importar build</b> (o código no fim do texto basta).</p>
+      <textarea class="field share" readonly spellcheck="false">${esc(txt)}</textarea>`,
+    actions: [{ label: "Fechar", cls: "ghost", value: () => null }, { label: "Salvar em arquivo…", value: () => "file" }, { label: "Copiar só o código", value: () => "code" }, { label: "Copiar texto", cls: "primary", def: true, value: () => "text" }],
+  });
+  if (r === "file") return saveProfileFile(p);
+  if (r === "text") copy(txt, "Texto da build copiado.");
+  if (r === "code") copy(encodeBuild(p), "Código copiado.");
+}
+/** Salva um perfil num arquivo .json (mesmo formato do backup: Restaurar lê). O nome do arquivo já vem com o nome do perfil. */
+async function saveProfileFile(p) {
+  const fname = ((p.name || "").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim().replace(/^[.\s]+|[.\s]+$/g, "") || "perfil").slice(0, 80) + ".json";
+  const json = JSON.stringify({ app: "DBD Builds", v: 1, date: new Date().toISOString(), profiles: [p] }, null, 1);
+  if (!invoke) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([json], { type: "application/json" })); a.download = fname; a.click(); return; }
+  try {
+    const path = await invoke("save_profile_as", { json, name: fname });
+    if (!path) return;
+    const r = await modal({ title: "Perfil salvo", body: `<p class="dlg-text"><b>${esc(path)}</b></p><p class="dlg-text">Para abrir de novo: Lista de perfis › <b>Restaurar</b> › Juntar.</p>`,
+      actions: [{ label: "OK", cls: "ghost", value: () => null }, { label: "Mostrar na pasta", cls: "primary", def: true, value: () => "show" }] });
+    if (r === "show") invoke("reveal_backup", { path });
+  } catch (e) { toast("Erro ao salvar o perfil: " + e); }
+}
+function cleanImported(o) {
+  // keep only names that exist in the data; report the rest
+  const miss = [];
+  const ok = (kind, n) => { if (!n) return null; const e = byName[kind].get(deaccent(n)); if (!e) { miss.push(n); return null; } return e.name; };
+  const p = blank(o.role);
+  Object.assign(p, { name: o.name, notes: o.notes, tiers: o.tiers.map((t) => [1, 2, 3].includes(t) ? t : 3) });
+  p.perks = o.perks.map((n) => { const e = ok("perks", n); return e && byName.perks.get(e).role === o.role ? e : null; });
+  p.offering = ok("offerings", o.offering);
+  if (o.role === "K") { const k = o.killer && killers.get(deaccent(o.killer)); if (o.killer && !k) miss.push(o.killer); p.killer = k ? k.name : null; }
+  else p.item = ok("items", o.item);
+  p.addons = o.addons.map((n) => ok("addons", n));
+  return { p, miss };
+}
+async function importBuild() {
+  const txt = await modal({
+    title: "Importar build", w: 620, help: "import",
+    body: `<p class="dlg-text">Cole o texto ou o código que recebeu (começa com <b>DBDB1:</b>).</p><textarea class="field share" id="imptxt" spellcheck="false" placeholder="DBDB1:…"></textarea>`,
+    actions: [{ label: "Cancelar", cls: "ghost", value: () => null }, { label: "Importar", cls: "primary", value: (m) => m.querySelector("#imptxt").value }],
+  });
+  if (!txt) return;
+  let o;
+  try { o = decodeBuild(txt); } catch (e) { toast(e.message || "Código inválido."); return; }
+  const { p, miss } = cleanImported(o);
+  p.updated = Date.now();
+  store.profiles.push(p);
+  await saveStore();
+  toast(miss.length ? `Importado. Não existem nos dados: ${miss.join(", ")}.` : "Build importada.");
+  ui.draft = null;
+  await openProfile(p.id);
+}
+async function backupAll() {
+  const json = JSON.stringify({ app: "DBD Builds", v: 1, date: new Date().toISOString(), profiles: store.profiles, owned: store.owned }, null, 1);
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
+  const name = `perfis-${stamp}.json`;
+  if (!invoke) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([json], { type: "application/json" })); a.download = name; a.click();
+    return toast("Backup baixado.");
+  }
+  try {
+    const path = await invoke("save_backup", { json, name });
+    const r = await modal({ title: "Backup salvo", body: `<p class="dlg-text">${store.profiles.length} perfis salvos em:<br><b>${esc(path)}</b></p>`,
+      actions: [{ label: "OK", cls: "ghost", value: () => null }, { label: "Mostrar na pasta", cls: "primary", def: true, value: () => "show" }] });
+    if (r === "show") invoke("reveal_backup", { path });
+  } catch (e) { toast("Erro ao salvar o backup: " + e); }
+}
+function restoreBackup() {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = ".json,application/json";
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    let data;
+    try { data = JSON.parse(await f.text()); if (!Array.isArray(data.profiles)) throw 0; } catch { toast("Esse arquivo não é um backup do DBD Builds."); return; }
+    const mode = await modal({
+      title: "Restaurar backup", help: "restore",
+      body: `<p class="dlg-text">O backup tem <b>${data.profiles.length}</b> perfis. Você tem <b>${store.profiles.length}</b> agora.</p><p class="dlg-text"><b>Juntar</b> mantém os atuais e adiciona os do backup (os iguais são atualizados). <b>Substituir</b> apaga os atuais e fica só com o backup.</p>`,
+      actions: [{ label: "Cancelar", cls: "ghost", value: () => null }, { label: "Substituir", value: () => "replace" }, { label: "Juntar", cls: "primary", def: true, value: () => "merge" }],
+    });
+    if (!mode) return;
+    if (!(await confirmLeave())) return;
+    const valid = data.profiles.filter((p) => p && (p.role === "S" || p.role === "K") && Array.isArray(p.perks));
+    if (mode === "replace") store.profiles = valid;
+    else for (const p of valid) { const i = store.profiles.findIndex((x) => x.id === p.id); if (i >= 0) store.profiles[i] = p; else store.profiles.push(p); }
+    if (data.owned && mode === "replace") store.owned = data.owned;
+    storeDefaults();
+    await saveStore();
+    ui.draft = null; if (ui.view === "build") ui.view = "list";
+    render();
+    toast(`${valid.length} perfis restaurados.`);
+  };
+  inp.click();
+}
+
+/* ───────────── 5. comparar builds ───────────── */
+function compareBuilds() {
+  const list = profilesOf(ui.role);
+  if (list.length < 2) return toast("Você precisa de pelo menos 2 perfis deste lado.");
+  const opts = (sel) => list.map((p) => `<option value="${p.id}" ${p.id === sel ? "selected" : ""}>${esc(p.name || "Sem nome")}</option>`).join("");
+  const p = modal({
+    title: "Comparar builds", w: 900, help: "compare",
+    body: `<div class="cmp-pick"><select class="field" id="cmpa">${opts(list[0].id)}</select><span>contra</span><select class="field" id="cmpb">${opts(list[1].id)}</select></div><div id="cmpout"></div>`,
+    actions: [{ label: "Fechar", cls: "primary", def: true, value: () => null }],
+  });
+  const draw = () => {
+    const A = store.profiles.find((x) => x.id === $("#cmpa").value), B = store.profiles.find((x) => x.id === $("#cmpb").value);
+    const ta = new Map(totalsOf(A).map((x) => [x.stat, x.total])), tb = new Map(totalsOf(B).map((x) => [x.stat, x.total]));
+    const stats = [...new Set([...ta.keys(), ...tb.keys()])].sort((x, y) => statName(x).localeCompare(statName(y), "pt-BR"));
+    const cell = (v) => v === undefined ? `<span class="faint">—</span>` : `<b class="${v > 0 ? "pos" : "neg"}">${fmtPct(v)}</b>`;
+    const diff = (a = 0, b = 0) => { const v = b - a; return Math.abs(v) < 1e-9 ? `<span class="faint">igual</span>` : `<b class="${v > 0 ? "pos" : "neg"}">${fmtPct(v)}</b>`; };
+    const perksOf = (P) => P.perks.map((n) => n || "—").join(", ");
+    const both = new Set(A.perks.filter((n) => n && B.perks.includes(n)));
+    $("#cmpout").innerHTML = `<div class="cmp-cards">${[A, B].map((P) => profCard(P).replace("<button", "<div").replace(/<\/button>\s*$/, "</div>").replace(/data-open="[^"]*"/, "")).join("")}</div>
+      <table class="cmp"><thead><tr><th>Efeito</th><th>${esc(A.name)}</th><th>${esc(B.name)}</th><th>Diferença (2ª − 1ª)</th></tr></thead><tbody>
+      ${stats.map((st) => `<tr><td>${statIcon(st)}${esc(statName(st))}</td><td>${cell(ta.get(st))}</td><td>${cell(tb.get(st))}</td><td>${diff(ta.get(st), tb.get(st))}</td></tr>`).join("") || `<tr><td colspan="4" class="faint">Nenhuma das duas tem bônus em %.</td></tr>`}
+      </tbody></table>
+      <p class="dlg-text"><b>Perks em comum:</b> ${[...both].map(esc).join(", ") || "nenhuma"}.<br><b>${esc(A.name)}:</b> ${esc(perksOf(A))}<br><b>${esc(B.name)}:</b> ${esc(perksOf(B))}</p>`;
+  };
+  setTimeout(() => { draw(); $("#cmpa").addEventListener("change", draw); $("#cmpb").addEventListener("change", draw); }, 0);
+  return p;
+}
+
+/* ───────────── 12. atualizar dados do jogo ───────────── */
+async function updateData() {
+  if (!invoke) return toast("A atualização só funciona no programa (EXE).");
+  const go = await modal({
+    title: "Atualizar dados do jogo", w: 600, help: "update",
+    body: `<p class="dlg-text">Compara os dados embutidos (${esc(DBD.scraped)}${DBD.extraDate ? `, atualizados em ${esc(DBD.extraDate)}` : ""}) com o texto oficial do jogo (dbd.tricky.lol) e baixa os ícones do Dead by Daylight Wiki.</p>
+      <p class="dlg-text">Perks, itens, add-ons, oferendas e killers <b>novos</b> entram com o texto oficial em inglês. Textos que <b>mudaram</b> num patch passam a mostrar a versão oficial nova (em inglês). Seus perfis não são alterados.</p>`,
+    actions: [{ label: "Cancelar", cls: "ghost", value: () => false }, { label: "Verificar agora", cls: "primary", def: true, value: () => true }],
+  });
+  if (!go) return;
+  const veil = document.createElement("div"); veil.className = "veil";
+  const box = document.createElement("div"); box.className = "modal"; box.style.setProperty("--w", "520px");
+  box.innerHTML = `<div class="modal-head"><h3>Atualizando…</h3></div><div class="modal-body"><p class="dlg-text" id="updmsg">Conectando…</p></div>`;
+  $("#layer").append(veil, box);
+  const done = () => { veil.remove(); box.remove(); };
+  let res;
+  try {
+    res = await checkUpdate({
+      known: KNOWN, DBD, prev: EXTRA,
+      fetchText: (url) => invoke("fetch_text", { url }),
+      fetchImage: (url) => invoke("fetch_image", { url }),
+      progress: (m) => { const e = $("#updmsg"); if (e) e.textContent = m; },
+    });
+  } catch (e) { done(); return modal({ title: "Não foi possível atualizar", body: `<p class="dlg-text">${esc(String(e))}</p><p class="dlg-text">Confira a internet e tente de novo.</p>`, actions: [{ label: "OK", cls: "primary", def: true, value: () => null }] }); }
+  done();
+  const { extra, report } = res;
+  if (!report.novos.length && !report.alterados.length) {
+    if (store.prefs.updNotice) { store.prefs.updNotice = null; saveStore(); renderNav(); }
+    return modal({ title: "Tudo em dia", body: `<p class="dlg-text">Nenhuma perk, item, add-on, oferenda ou killer novo, e nenhum texto mudou desde os dados embutidos.</p>`, actions: [{ label: "OK", cls: "primary", def: true, value: () => null }] });
+  }
+  const li = (a) => a.slice(0, 40).map((x) => `<li>${esc(x)}</li>`).join("") + (a.length > 40 ? `<li>… e mais ${a.length - 40}</li>` : "");
+  const ok = await modal({
+    title: "Atualização encontrada", w: 640,
+    body: `${report.novos.length ? `<h6 class="upd-h">${report.novos.length} novos</h6><ul class="upd">${li(report.novos)}</ul>` : ""}
+      ${report.alterados.length ? `<h6 class="upd-h">${report.alterados.length} com texto alterado</h6><ul class="upd">${li(report.alterados)}</ul>` : ""}
+      <p class="dlg-text">Os novos aparecem com a etiqueta <b>Novo</b>. A soma de bônus em % usa os números lidos do texto oficial em inglês.</p>`,
+    actions: [{ label: "Agora não", cls: "ghost", value: () => false }, { label: "Aplicar e recarregar", cls: "primary", def: true, value: () => true }],
+  });
+  if (!ok) return;
+  if (!(await confirmLeave())) return;
+  try { await saveExtra(extra); } catch (e) { return toast("Erro ao salvar os dados novos: " + e); }
+  store.prefs.updNotice = null;
+  await saveStore();
+  location.reload();
+}
+
+/* ───────────── 1. Santuário dos Segredos ───────────── */
+function shrinePerk(id) {
+  const official = KNOWN.perkNames && KNOWN.perkNames[id];
+  const key = (n) => fold(String(n || "")).replace(/[^a-z0-9]/g, "");
+  const k = key(official || id);
+  return DBD.perks.find((p) => key(p.name) === k || key(p.name_wiki) === k) || null;
+}
+async function openShrine() {
+  let data = null, err = null;
+  try {
+    const txt = invoke ? await invoke("fetch_text", { url: "https://dbd.tricky.lol/api/shrine" }) : await (await fetch("https://dbd.tricky.lol/api/shrine")).text();
+    data = JSON.parse(txt);
+    store.prefs.shrine = data;
+    saveStore();
+  } catch (e) { err = String(e); data = store.prefs.shrine || null; }
+  if (!data) return modal({ title: "Santuário dos Segredos", body: `<p class="dlg-text">Não consegui baixar o santuário desta semana (${esc(err)}). Confira a internet.</p>`, actions: [{ label: "OK", cls: "primary", def: true, value: () => null }] });
+  const draw = () => {
+    const own = owned("perks");
+    const left = Math.max(0, data.end * 1000 - Date.now());
+    const dd = Math.floor(left / 864e5), hh = Math.floor(left % 864e5 / 36e5);
+    const cards = data.perks.map((x) => {
+      const p = shrinePerk(x.id);
+      if (!p) return `<div class="shr unknown"><b>${esc(KNOWN.perkNames[x.id] || x.id)}</b><span>Ainda não está nos dados. Use Atualizar dados do jogo.</span></div>`;
+      const mine = own.has(p.name);
+      return `<div class="shr ${mine ? "mine" : ""}">${tile("perks", p, 3)}<b>${esc(p.name)}</b><span>${p.owner ? "Perk de " + esc(p.owner) : "Perk geral"} · ${p.role === "K" ? "Killer" : "Survivor"}</span>
+        <span class="shr-price"><img src="${UIC("shards")}" alt="">${(x.shards || 0).toLocaleString(I18N.lang === "en" ? "en-US" : "pt-BR")}</span>
+        <button class="btn sm ${mine ? "" : "primary"}" data-shrown="${esc(p.name)}">${mine ? "Já é minha" : "Marcar como minha"}</button></div>`;
+    }).join("");
+    const missing = data.perks.map((x) => shrinePerk(x.id)).filter((p) => p && !own.has(p.name)).length;
+    $("#shrbody").innerHTML = `<p class="dlg-text">Troca em <b>${dd} d ${hh} h</b>${err ? " · sem conexão, mostrando a última versão baixada" : ""}. ${missing ? `Você ainda não marcou <b>${missing}</b> destas como suas.` : "Você já tem todas."}</p><div class="shr-grid">${cards}</div>`;
+  };
+  setTimeout(() => {
+    draw();
+    $("#shrbody").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-shrown]");
+      if (!b) return;
+      const set = owned("perks"); const n = b.dataset.shrown;
+      if (set.has(n)) set.delete(n); else set.add(n);
+      store.owned.perks = [...set]; await saveStore(); draw();
+      if (ui.view === "build") renderInventory();
+    });
+  }, 0);
+  return modal({ title: "Santuário dos Segredos", w: 820, help: "shrine", body: `<div id="shrbody"></div>`, actions: [{ label: "Fechar", cls: "primary", def: true, value: () => null }] });
+}
+
+/* ───────────── 4. build como imagem ───────────── */
+const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+/* ───────────── 10. formatos da imagem ───────────── */
+const IMG_FMTS = [["wide", "Larga", "1200 × 675: a build completa com bônus e notas"], ["tall", "Vertical", "1080 × 1920: para stories e status"], ["compact", "Compacta", "1000 × 330: só as 4 perks, para colar no Discord"]];
+const posCol = (pos) => (store.prefs && store.prefs.cb ? (pos ? "#4aa3ff" : "#ff9f1a") : (pos ? "#7fb35a" : "#e0473f"));
+const cbMark = (pos) => (store.prefs && store.prefs.cb ? (pos ? "▲ " : "▼ ") : "");
+/** Ferramentas de desenho comuns aos formatos. */
+function canvasKit(g) {
+  const drawTile = async (kind, e, tier, x, y, sz) => {
+    if (kind === "killers") { const im = await loadImg(e.img); if (im) g.drawImage(im, x, y, sz, sz); return; }
+    const b = await loadImg(bgFor(kind, e, tier)); const ic = await loadImg(e.img);
+    if (b) g.drawImage(b, x, y, sz, sz);
+    const ins = kind === "perks" ? .06 : .08;
+    if (ic) g.drawImage(ic, x + sz * ins, y + sz * ins, sz * (1 - 2 * ins), sz * (1 - 2 * ins));
+  };
+  const label = (t, x, y, w, max = 17) => {
+    g.fillStyle = "#e8e4de"; g.textAlign = "center"; g.textBaseline = "middle";
+    const txt = t.toUpperCase();
+    let fs = max;
+    for (; fs > 12; fs--) { g.font = `700 ${fs}px 'Roboto Condensed'`; if (g.measureText(txt).width <= w) break; }
+    if (g.measureText(txt).width <= w) g.fillText(txt, x + w / 2, y);
+    else {
+      const words = txt.split(" "); let a1 = "";
+      while (words.length && g.measureText(a1 + words[0]).width <= w) a1 += words.shift() + " ";
+      g.fillText(a1.trim(), x + w / 2, y); g.fillText(words.join(" "), x + w / 2, y + fs + 2);
+    }
+    g.textAlign = "left";
+  };
+  const portrait = async (ch, cx, cy, rad) => {
+    const im = await loadImg(ch.img);
+    if (!im) return;
+    g.save(); g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.closePath(); g.fillStyle = "#1c1b20"; g.fill(); g.clip();
+    g.drawImage(im, cx - rad, cy - rad, rad * 2, rad * 2); g.restore();
+    g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.stroke();
+  };
+  return { drawTile, label, portrait };
+}
+async function fontsReady() { await Promise.all(["800 64px 'Roboto Condensed'", "700 20px 'Roboto Condensed'", "400 16px Roboto"].map((f) => document.fonts.load(f))); }
+async function drawWide(p) {
+  await Promise.all(["800 64px 'Roboto Condensed'", "700 20px 'Roboto Condensed'", "400 16px Roboto"].map((f) => document.fonts.load(f)));
+  const W = 1200, H = 675, c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const K = p.role === "K";
+  const bg = await loadImg(`img/poster_${K ? "killer" : "survivor"}.webp`);
+  g.fillStyle = "#08080a"; g.fillRect(0, 0, W, H);
+  if (bg) { const s = H / bg.height; g.globalAlpha = .55; g.drawImage(bg, W - bg.width * s * .95, 0, bg.width * s, H); g.globalAlpha = 1; }
+  const grad = g.createLinearGradient(0, 0, W, 0);
+  grad.addColorStop(0, "rgba(6,6,8,.97)"); grad.addColorStop(.55, "rgba(6,6,8,.9)"); grad.addColorStop(1, "rgba(6,6,8,.35)");
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  const red = "#c4161d";
+  g.fillStyle = red; g.fillRect(56, 54, 5, 22);
+  g.fillStyle = "#c4bfb7"; g.font = "700 20px 'Roboto Condensed'"; g.textBaseline = "middle";
+  g.fillText((K ? "KILLER" : "SURVIVOR") + (K && p.killer ? "  ·  THE " + p.killer.toUpperCase() : ""), 72, 66);
+  g.fillStyle = "#fff"; g.font = "800 60px 'Roboto Condensed'";
+  g.fillText((p.name || "Build").toUpperCase().slice(0, 30), 54, 122);
+  const ch = !K && p.char && charOf(p.char);
+  if (ch) {
+    const im = await loadImg(ch.img);
+    if (im) {
+      g.save(); g.beginPath(); g.arc(1086, 86, 62, 0, Math.PI * 2); g.closePath();
+      g.fillStyle = "#1c1b20"; g.fill(); g.clip(); g.drawImage(im, 1024, 20, 124, 124); g.restore();
+      g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 2; g.beginPath(); g.arc(1086, 86, 62, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = "#c4bfb7"; g.font = "700 15px 'Roboto Condensed'"; g.textAlign = "center"; g.fillText(ch.name.toUpperCase(), 1086, 166); g.textAlign = "left";
+    }
+  }
+  const drawTile = async (kind, e, tier, x, y, sz) => {
+    if (kind === "killers") { const im = await loadImg(e.img); if (im) g.drawImage(im, x, y, sz, sz); return; }
+    const b = await loadImg(bgFor(kind, e, tier)); const ic = await loadImg(e.img);
+    if (b) g.drawImage(b, x, y, sz, sz);
+    const ins = kind === "perks" ? .06 : .08;
+    if (ic) g.drawImage(ic, x + sz * ins, y + sz * ins, sz * (1 - 2 * ins), sz * (1 - 2 * ins));
+  };
+  // centred caption that shrinks (then wraps to 2 lines) so neighbours never overlap
+  const label = (t, x, y, w) => {
+    g.fillStyle = "#e8e4de"; g.textAlign = "center";
+    const txt = t.toUpperCase();
+    let fs = 17;
+    for (; fs > 12; fs--) { g.font = `700 ${fs}px 'Roboto Condensed'`; if (g.measureText(txt).width <= w) break; }
+    if (g.measureText(txt).width <= w) g.fillText(txt, x + w / 2, y);
+    else {
+      const words = txt.split(" "); let a1 = "";
+      while (words.length && g.measureText(a1 + words[0]).width <= w) a1 += words.shift() + " ";
+      g.fillText(a1.trim(), x + w / 2, y); g.fillText(words.join(" "), x + w / 2, y + fs + 2);
+    }
+    g.textAlign = "left";
+  };
+  for (let i = 0; i < 4; i++) {
+    const e = p.perks[i] && byName.perks.get(p.perks[i]);
+    const x = 54 + i * 168, y = 168;
+    if (e) { await drawTile("perks", e, p.tiers[i], x, y, 150); label(e.name, x, y + 166, 150); }
+    else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 40, y + 40, 70, 70); }
+  }
+  const gy = 380;
+  const main = K ? p.killer && killers.get(p.killer) : p.item && byName.items.get(p.item);
+  if (main) { await drawTile(K ? "killers" : "items", main, 3, 54, gy, 110); label(K ? "The " + main.name : main.name, 40, gy + 128, 138); }
+  for (let i = 0; i < 2; i++) { const a = p.addons[i] && byName.addons.get(p.addons[i]); if (a) { await drawTile("addons", a, 3, 210 + i * 120, gy + 12, 92); label(a.name, 200 + i * 120, gy + 128, 112); } }
+  const off = p.offering && byName.offerings.get(p.offering);
+  if (off) { await drawTile("offerings", off, 3, 520, gy + 6, 100); label(off.name, 490, gy + 128, 160); }
+  // bonuses
+  const tot = totalsOf(p).slice(0, 7);
+  let ty = 180;
+  g.fillStyle = red; g.fillRect(760, 160, 4, 18);
+  g.fillStyle = "#c4bfb7"; g.font = "700 18px 'Roboto Condensed'"; g.fillText(tr("BÔNUS SOMADOS"), 774, 170);
+  ty = 210;
+  for (const t of tot) {
+    g.fillStyle = posCol(t.total > 0); g.font = "800 24px 'Roboto Condensed'"; g.fillText(cbMark(t.total > 0) + fmtPct(t.total), 760, ty);
+    g.fillStyle = "#eeebe6"; g.font = "600 17px 'Roboto Condensed'"; g.fillText(statName(t.stat).toUpperCase().slice(0, 34), 860, ty);
+    ty += 36;
+  }
+  if (!tot.length) { g.fillStyle = "#8f8a83"; g.font = "400 16px Roboto"; g.fillText(tr("Sem bônus em %"), 760, ty); }
+  if (p.notes) {
+    g.fillStyle = "#c4bfb7"; g.font = "italic 400 16px Roboto";
+    const words = p.notes.split(/\s+/); let line = "", ny = Math.max(ty + 16, 470);
+    for (const w of words) { if (g.measureText(line + w).width > 380) { g.fillText(line, 760, ny); ny += 22; line = ""; if (ny > 600) break; } line += w + " "; }
+    if (ny <= 600) g.fillText(line, 760, ny);
+  }
+  const logo = await loadImg(UIC("logo"));
+  if (logo) g.drawImage(logo, 54, 600, 30, 30);
+  g.fillStyle = "#8f8a83"; g.font = "700 16px 'Roboto Condensed'"; g.fillText("DBD BUILDS", 92, 616);
+  g.font = "400 13px Roboto"; g.fillText(tr("Código:") + " " + encodeBuild(p).slice(0, 60) + (encodeBuild(p).length > 60 ? "…" : ""), 220, 616);
+  return c.toDataURL("image/png");
+}
+/** Vertical 1080 × 1920 (stories / status). */
+async function drawTall(p) {
+  await fontsReady();
+  const W = 1080, H = 1920, c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const { drawTile, label, portrait } = canvasKit(g);
+  const K = p.role === "K";
+  g.fillStyle = "#08080a"; g.fillRect(0, 0, W, H);
+  const bg = await loadImg(`img/poster_${K ? "killer" : "survivor"}.webp`);
+  if (bg) { const s = H / bg.height; g.globalAlpha = .35; g.drawImage(bg, (W - bg.width * s) / 2, 0, bg.width * s, H); g.globalAlpha = 1; }
+  const gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, "rgba(6,6,8,.55)"); gr.addColorStop(.35, "rgba(6,6,8,.88)"); gr.addColorStop(1, "rgba(6,6,8,.97)");
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const red = "#c4161d";
+  g.textBaseline = "middle";
+  let y = 150;
+  const ch = !K && p.char && charOf(p.char);
+  if (ch) { await portrait(ch, W / 2, 230, 130); y = 420; }
+  else if (K && p.killer && killers.get(p.killer)) { await drawTile("killers", killers.get(p.killer), 3, W / 2 - 130, 100, 260); y = 420; }
+  g.fillStyle = red; g.fillRect(W / 2 - 60, y - 4, 120, 5);
+  g.fillStyle = "#c4bfb7"; g.font = "700 30px 'Roboto Condensed'"; g.textAlign = "center";
+  g.fillText((K ? "KILLER" : "SURVIVOR") + (ch ? "  ·  " + ch.name.toUpperCase() : K && p.killer ? "  ·  THE " + p.killer.toUpperCase() : ""), W / 2, y + 40);
+  g.fillStyle = "#fff";
+  let fs = 92; const name = (p.name || "Build").toUpperCase().slice(0, 30);
+  for (; fs > 48; fs -= 4) { g.font = `800 ${fs}px 'Roboto Condensed'`; if (g.measureText(name).width <= W - 120) break; }
+  g.fillText(name, W / 2, y + 120); g.textAlign = "left";
+  // perks 2 × 2
+  const py = y + 200, sz = 300;
+  for (let i = 0; i < 4; i++) {
+    const e = p.perks[i] && byName.perks.get(p.perks[i]);
+    const x = i % 2 ? W / 2 + 30 : W / 2 - 30 - sz, yy = py + Math.floor(i / 2) * (sz + 90);
+    if (e) { await drawTile("perks", e, p.tiers[i], x, yy, sz); label(e.name, x, yy + sz + 26, sz, 30); }
+    else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 90, yy + 90, 120, 120); }
+  }
+  // gear row
+  const gy = py + 2 * (sz + 90) + 10;
+  const gear = [];
+  const main = K ? null : p.item && byName.items.get(p.item);
+  if (main) gear.push(["items", main]);
+  p.addons.forEach((n) => { const a = n && byName.addons.get(n); if (a) gear.push(["addons", a]); });
+  const off = p.offering && byName.offerings.get(p.offering);
+  if (off) gear.push(["offerings", off]);
+  const gs = 150, gw = gear.length * gs + Math.max(0, gear.length - 1) * 40;
+  for (let i = 0; i < gear.length; i++) { const x = (W - gw) / 2 + i * (gs + 40); await drawTile(gear[i][0], gear[i][1], 3, x, gy, gs); label(gear[i][1].name, x - 20, gy + gs + 24, gs + 40, 22); }
+  // bonuses
+  let by = gy + (gear.length ? gs + 110 : 0);
+  const tot = totalsOf(p).slice(0, 6);
+  if (tot.length) {
+    g.fillStyle = red; g.fillRect(90, by - 14, 5, 28);
+    g.fillStyle = "#c4bfb7"; g.font = "700 28px 'Roboto Condensed'"; g.fillText(tr("BÔNUS SOMADOS"), 110, by); by += 56;
+    for (const t of tot) {
+      g.fillStyle = posCol(t.total > 0); g.font = "800 38px 'Roboto Condensed'"; g.fillText(cbMark(t.total > 0) + fmtPct(t.total), 90, by);
+      g.fillStyle = "#eeebe6"; g.font = "600 28px 'Roboto Condensed'"; g.fillText(statName(t.stat).toUpperCase().slice(0, 34), 320, by);
+      by += 52;
+    }
+  }
+  const logo = await loadImg(UIC("logo"));
+  if (logo) g.drawImage(logo, 90, H - 110, 44, 44);
+  g.fillStyle = "#8f8a83"; g.font = "700 26px 'Roboto Condensed'"; g.fillText("DBD BUILDS", 146, H - 88);
+  return c.toDataURL("image/png");
+}
+/** Compacta 1000 × 330: só as perks (para colar no Discord). */
+async function drawCompact(p) {
+  await fontsReady();
+  const W = 1000, H = 330, c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const { drawTile, label } = canvasKit(g);
+  g.fillStyle = "#0b0b0d"; g.fillRect(0, 0, W, H);
+  g.textBaseline = "middle";
+  g.fillStyle = "#c4161d"; g.fillRect(30, 26, 4, 22);
+  g.fillStyle = "#fff"; g.font = "800 28px 'Roboto Condensed'"; g.fillText((p.name || "Build").toUpperCase().slice(0, 40), 44, 38);
+  for (let i = 0; i < 4; i++) {
+    const e = p.perks[i] && byName.perks.get(p.perks[i]);
+    const x = 40 + i * 240, y = 72, sz = 190;
+    if (e) { await drawTile("perks", e, p.tiers[i], x + 5, y, sz); label(e.name, x - 10, y + sz + 30, 220, 20); }
+    else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 60, y + 60, 70, 70); }
+  }
+  return c.toDataURL("image/png");
+}
+async function exportImage(p) {
+  if (!p) return;
+  let fmt = IMG_FMTS.some(([k]) => k === store.prefs.imgFmt) ? store.prefs.imgFmt : "wide";
+  let url, r;
+  const dir = invoke ? await invoke("image_folder").catch(() => "") : "";
+  for (;;) {
+  url = await (fmt === "tall" ? drawTall(p) : fmt === "compact" ? drawCompact(p) : drawWide(p));
+  r = await modal({
+    title: "Build como imagem", w: 900, help: "image",
+    body: `<div class="fmt-pick"><span class="flab">Formato</span>${IMG_FMTS.map(([k, l, d]) => `<button class="fchip ${fmt === k ? "on" : ""}" data-mval="fmt:${k}" title="${d}">${l}</button>`).join("")}</div>
+      <img class="exp-img ${fmt}" src="${url}" alt="">${dir ? `<p class="exp-dir"><span>Pasta das imagens:</span> <b class="no-tr">${esc(dir)}</b></p>` : ""}`,
+    actions: [{ label: "Fechar", cls: "ghost", value: () => null }, { label: "Copiar imagem", value: () => "copy" },
+      ...(invoke ? [{ label: "Salvar em…", value: () => "saveas" }] : []),
+      { label: invoke ? "Salvar PNG" : "Baixar PNG", cls: "primary", def: true, value: () => "save" }],
+  });
+  if (typeof r === "string" && r.startsWith("fmt:")) { fmt = r.slice(4); store.prefs.imgFmt = fmt; saveStore(); continue; }
+  break;
+  }
+  const fname = `build-${(p.name || "build").normalize("NFD").replace(/[^\w-]+/g, "-").replace(/-+/g, "-").slice(0, 40)}${fmt === "wide" ? "" : "-" + fmt}.png`;
+  if (r === "copy") {
+    try { const blob = await (await fetch(url)).blob(); await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); toast("Imagem copiada. Cole no Discord com Ctrl+V."); }
+    catch { toast("Não consegui copiar a imagem. Use Salvar PNG."); }
+  }
+  if (r === "save" || r === "saveas") {
+    if (!invoke) { const a = document.createElement("a"); a.href = url; a.download = fname; a.click(); return; }
+    try {
+      // "Salvar em…" abre a janela do Windows; a pasta escolhida vira a pasta das imagens
+      const path = await invoke(r === "saveas" ? "save_png_as" : "save_png", { b64: url.split(",")[1], name: fname });
+      if (!path) return;
+      const s2 = await modal({ title: "Imagem salva", body: `<p class="dlg-text"><b>${esc(path)}</b></p>`, actions: [{ label: "OK", cls: "ghost", value: () => null }, { label: "Mostrar na pasta", cls: "primary", def: true, value: () => "show" }] });
+      if (s2 === "show") invoke("reveal_backup", { path });
+    } catch (e) { toast("Erro ao salvar a imagem: " + e); }
+  }
+}
+
+/* ───────────── 12. atalhos ───────────── */
+/** Janela de ajuda de uma parte (texto no idioma atual). */
+function showHelp(key) {
+  const h = HELP[key];
+  if (!h) return;
+  const en = I18N.lang === "en" ? 1 : 0;
+  return modal({ title: h.t[en], w: 660, body: `<div class="no-tr help-body">${h.b[en]}</div>`,
+    actions: [{ label: "Entendi", cls: "primary", def: true, value: () => null }] });
+}
+function showKeys() {
+  const rows = [["Ctrl + F", "Pesquisar perk, item, add-on, oferenda ou killer pelo nome"], ["Ctrl + S", "Salvar o perfil aberto"], ["Ctrl + Z", "Desfazer a última mudança na build"],
+    ["Ctrl + Y", "Refazer (também Ctrl + Shift + Z)"], ["Esc", "Voltar: build → lista → início (ou fechar janela aberta)"], ["Enter", "Confirmar a janela aberta / equipar o 1º resultado da pesquisa"],
+    ["Arrastar perk", "Arraste uma perk sobre outra para trocar as duas de lugar"], ["Cadeado", "Trava um espaço: a build aleatória não mexe nele"], ["?", "Mostrar esta lista"]];
+  return modal({ title: "Atalhos", w: 620, body: `<table class="keys">${rows.map(([k, v]) => `<tr><td>${k.split(" + ").map((x) => `<kbd>${esc(x)}</kbd>`).join(" + ")}</td><td>${esc(v)}</td></tr>`).join("")}</table>`,
+    actions: [{ label: "Fechar", cls: "primary", def: true, value: () => null }] });
+}
+
+/* ───────────── 13. traduções pendentes ───────────── */
+async function openTranslations() {
+  const pend = pendingTranslations(DBD);
+  if (!pend.length) return toast("Nenhuma tradução pendente.");
+  const KPT = { perks: "Perk", items: "Item", addons: "Add-on", offerings: "Oferenda", killers: "Poder do killer" };
+  const ask = () => {
+    const j = {};
+    for (const p of pend) (j[p.kind] ||= {})[p.name] = p.en;
+    return `Traduza para pt-BR natural os textos oficiais abaixo do Dead by Daylight (DBD Builds). Mantenha os nomes em inglês, os mesmos números e as mesmas tags HTML. Devolva só o JSON com a mesma estrutura.\n\n${JSON.stringify(j, null, 1)}`;
+  };
+  const r = await modal({
+    title: "Traduções pendentes", w: 760, help: "translations",
+    body: `<p class="dlg-text">${pend.length} textos chegaram em inglês pela atualização. Copie o pedido, mande para o Claude e cole aqui o JSON que ele devolver.</p>
+      <ul class="upd">${pend.slice(0, 60).map((p) => `<li>${esc(p.name)} <span class="faint">· ${KPT[p.kind]}</span></li>`).join("")}${pend.length > 60 ? `<li>… e mais ${pend.length - 60}</li>` : ""}</ul>
+      <label class="lab">JSON traduzido</label><textarea class="field share" id="trjson" spellcheck="false" placeholder='{"perks": {"Nome": "texto em pt-BR"}}'></textarea>`,
+    actions: [{ label: "Fechar", cls: "ghost", value: () => null }, { label: "Copiar pedido", value: () => "copy" }, { label: "Aplicar traduções", cls: "primary", value: (m) => ({ text: m.querySelector("#trjson").value }) }],
+  });
+  if (r === "copy") { await copy(ask(), "Pedido de tradução copiado."); return openTranslations(); }
+  if (!r || !r.text.trim()) return;
+  let res;
+  try { res = parseTranslations(r.text, pend); } catch (e) { return toast(e.message || "JSON inválido."); }
+  const n = Object.values(res.ok).reduce((t, m) => t + Object.keys(m).length, 0);
+  if (!n) return toast(res.bad.length ? `Nada aplicado: números diferentes do original em ${res.bad.join(", ")}.` : "Nenhum texto do JSON corresponde aos pendentes.");
+  const x = EXTRA || { date: DBD.extraDate, perks: [], items: [], addons: [], offerings: [], killers: [], changed: {} };
+  x.translations ||= {};
+  for (const [k, m] of Object.entries(res.ok)) Object.assign((x.translations[k] ||= {}), m);
+  if (!(await confirmLeave())) return;
+  await saveExtra(x);
+  toast(`${n} traduções aplicadas${res.bad.length ? `; ${res.bad.length} recusadas por números diferentes` : ""}.`);
+  setTimeout(() => location.reload(), 600);
+}
+
+/* ───────────── events ───────────── */
+document.addEventListener("click", async (ev) => {
+  const t = ev.target;
+  const win = t.closest("[data-win]");
+  if (win && tauri) {
+    const w = tauri.window.getCurrentWindow();
+    if (win.dataset.win === "min") w.minimize();
+    else if (win.dataset.win === "max") w.toggleMaximize();
+    else if (await confirmLeave()) w.close();
+    return;
+  }
+  const hq = t.closest("[data-help]");
+  if (hq) { ev.preventDefault(); return showHelp(hq.dataset.help); }
+  const lg = t.closest("[data-lang]");
+  if (lg) return setLang(lg.dataset.lang);
+  const nav = t.closest("[data-nav]");
+  if (nav) { if (ui.view === "home") return; if (!(await confirmLeave())) return; ui.view = "home"; ui.role = null; ui.draft = null; ui.slot = null; return render(); }
+  const role = t.closest("[data-role]");
+  if (role) return setRole(role.dataset.role);
+  // 9. modo seleção: clicar no cartão marca/desmarca
+  const bt = t.closest("[data-batch]");
+  if (bt) return batchAction(bt.dataset.batch);
+  if (ui.sel && ui.view === "list") {
+    const pc = t.closest(".pgrid .pcard[data-pdrag]");
+    if (pc) { ev.stopPropagation(); const id = pc.dataset.pdrag; ui.sel.has(id) ? ui.sel.delete(id) : ui.sel.add(id); return renderList(); }
+  }
+  const pin = t.closest("[data-pin]");
+  if (pin) {
+    ev.stopPropagation();
+    const pr = store.profiles.find((x) => x.id === pin.dataset.pin);
+    if (pr) { pr.pinned = !pr.pinned; if (ui.draft && ui.draft.id === pr.id) { ui.draft.pinned = pr.pinned; const sv = JSON.parse(ui.savedJson); sv.pinned = pr.pinned; ui.savedJson = JSON.stringify(sv); } await saveStore(); renderRail(); if (ui.view === "list") renderList(); }
+    return;
+  }
+  const own = t.closest("[data-own]");
+  if (own) {
+    ev.stopPropagation();
+    const [kind, nm] = own.dataset.own.split("|");
+    const set = owned(kind);
+    if (set.has(nm)) set.delete(nm); else set.add(nm);
+    store.owned[kind] = [...set];
+    await saveStore();
+    return renderInventory();
+  }
+  const ownAll = t.closest("[data-own-all]");
+  if (ownAll) {
+    const kind = ownAll.dataset.ownAll;
+    const names = [...document.querySelectorAll(`#inv [data-own^="${kind}|"]`)].map((x) => x.dataset.own.split("|")[1]);
+    store.owned[kind] = [...new Set([...owned(kind), ...names])];
+    await saveStore();
+    toast(`${names.length} marcados como seus.`);
+    return renderInventory();
+  }
+  if (t.closest("[data-owned-only]")) { ui.ownedOnly = !ui.ownedOnly; return renderInventory(); }
+  const lt = t.closest("[data-ltag]");
+  if (lt) { ui.listTag = lt.dataset.ltag || null; return renderList(); }
+  const ut = t.closest("[data-untag]");
+  if (ut) { pushUndo(); ui.draft.tags.splice(+ut.dataset.untag, 1); markDirty(); return renderSummary(); }
+  const ss = t.closest("[data-status]");
+  if (ss) { ui.status = ss.dataset.status || null; renderInventory(); $("#inv .inv-list").scrollTop = 0; return; }
+  const zb = t.closest("[data-zoom]");
+  if (zb) return stepZoom(+zb.dataset.zoom);
+  const tg2 = t.closest("[data-tag]");
+  if (tg2) { ui.tag = ui.tag === tg2.dataset.tag ? null : tg2.dataset.tag; renderInventory(); $("#inv .inv-list").scrollTop = 0; return; }
+  const lk = t.closest("[data-lock]");
+  if (lk) { ev.stopPropagation(); const k = lk.dataset.lock; if (ui.locks.has(k)) ui.locks.delete(k); else ui.locks.add(k); return renderBuilder(); }
+  const ren = t.closest("[data-rename]");
+  if (ren) { ev.stopPropagation(); return renameProfile(ren.dataset.rename); }
+  const open = t.closest("[data-open]");
+  if (open) return openProfile(open.dataset.open);
+  const act = t.closest("[data-act]");
+  if (act) {
+    const a = act.dataset.act;
+    if (a === "new") return newProfile();
+    if (a === "back") return goBack();
+    if (a === "rename") return renameProfile(ui.draft.id);
+    if (a === "undo") return undoRedo(true);
+    if (a === "redo") return undoRedo(false);
+    if (a === "random") return randomBuild();
+    if (a === "share") return shareBuild(ui.draft);
+    if (a === "import") return importBuild();
+    if (a === "compare") return compareBuilds();
+    if (a === "backup") return backupAll();
+    if (a === "restore") return restoreBackup();
+    if (a === "update") return updateData();
+    if (a === "shrine") return openShrine();
+    if (a === "keys") return showKeys();
+    if (a === "tour") return openTour();
+    if (a === "char") return pickChar();
+    if (a === "mini") return openMini();
+    if (a === "settings") return openSettings();
+    if (a === "ranking") return openRanking();
+    if (a === "teams") return openTeams();
+    if (a === "select") { ui.sel = ui.sel ? null : new Set(); return renderList(); }
+    if (a === "translations") return openTranslations();
+    if (a === "image") return exportImage(ui.draft);
+    if (a === "search") return openSearch();
+    if (a === "save") return saveDraft();
+    if (a === "dup") {
+      if (!(await confirmLeave())) return;
+      const c = JSON.parse(ui.savedJson || JSON.stringify(ui.draft));
+      c.id = uid(); c.name = (c.name || "Sem nome") + " (cópia)"; c.updated = Date.now();
+      store.profiles.push(c); await saveStore(); ui.draft = null;
+      toast("Perfil duplicado.");
+      return openProfile(c.id);
+    }
+    if (a === "del") {
+      const ok = await modal({
+        title: "Excluir perfil?",
+        body: `<p class="dlg-text">O perfil <b>${esc(ui.draft.name || "Sem nome")}</b> será apagado de vez. Isso não pode ser desfeito.</p>`,
+        actions: [{ label: "Cancelar", cls: "ghost", value: () => false }, { label: "Excluir", cls: "primary", value: () => true }],
+      });
+      if (!ok) return;
+      store.profiles = store.profiles.filter((p) => p.id !== ui.draft.id);
+      await saveStore();
+      ui.draft = null; ui.view = "list";
+      toast("Perfil excluído.");
+      return render();
+    }
+  }
+  const clear = t.closest("[data-clear]");
+  if (clear) { ev.stopPropagation(); return clearSlot(clear.dataset.clear); }
+  const tier = t.closest("[data-tier]");
+  if (tier) {
+    const [i, v] = tier.dataset.tier.split(":").map(Number);
+    pushUndo();
+    ui.draft.tiers[i] = v;
+    return renderBuilder();
+  }
+  const slot = t.closest("[data-slot]");
+  if (slot) {
+    if (ui.slot !== slot.dataset.slot) { ui.slot = slot.dataset.slot; ui.search = ""; ui.filter = "all"; ui.tag = null; ui.status = null; }
+    return renderBuilder();
+  }
+  const pk = t.closest("[data-pick]");
+  if (pk) return pick(pk.dataset.pick);
+  const f = t.closest("[data-filter]");
+  if (f) { ui.filter = f.dataset.filter; renderInventory(); $("#inv .inv-list").scrollTop = 0; return; }
+  const tg = t.closest("[data-toggle]");
+  if (tg) {
+    const k = tg.dataset.toggle;
+    pushUndo();
+    if (ui.draft.off[k]) delete ui.draft.off[k]; else ui.draft.off[k] = true;
+    renderSummary();
+    markDirty();
+  }
+});
+function markDirty() {
+  const head = $(".b-head");
+  if (!head) return;
+  const has = $(".dirty", head);
+  if (isDirty() && !has) $("#bname").insertAdjacentHTML("afterend", `<span class="dirty">não salvo</span>`);
+  if (!isDirty() && has) has.remove();
+}
+document.addEventListener("input", (ev) => {
+  if (ev.target.id === "isearch") {
+    ui.search = ev.target.value;
+    const pos = ev.target.selectionStart;
+    renderInventory();
+    const s = $("#isearch"); s.focus(); s.setSelectionRange(pos, pos);
+  }
+  if (ev.target.id === "bname") { ui.draft.name = ev.target.value; markDirty(); }
+  if (ev.target.id === "bnotes") { ui.draft.notes = ev.target.value; markDirty(); }
+  if (ev.target.id === "lsearch") {
+    ui.listQ = ev.target.value;
+    const pos = ev.target.selectionStart;
+    renderList();
+    const s2 = $("#lsearch"); s2.focus(); s2.setSelectionRange(pos, pos);
+  }
+});
+document.addEventListener("change", async (ev) => {
+  if (ev.target.id && ev.target.id.startsWith("set-") && (await settingChanged(ev.target))) return;
+  if (ev.target.id === "tagsel") { ui.tag = ev.target.value || null; renderInventory(); $("#inv .inv-list").scrollTop = 0; return; }
+  if (ev.target.id === "statsel") { ui.status = ev.target.value || null; renderInventory(); $("#inv .inv-list").scrollTop = 0; return; }
+  if (ev.target.id === "lsort") { store.prefs.sort = ev.target.value; await saveStore(); renderList(); renderRail(); }
+});
+// 18. arrastar cartões de perfil para a ordem manual
+let cardDrag = null;
+document.addEventListener("dragstart", (ev) => {
+  const c = ev.target.closest && ev.target.closest("[data-pdrag]");
+  if (!c) return;
+  cardDrag = c.dataset.pdrag;
+  ev.dataTransfer.effectAllowed = "move";
+  ev.dataTransfer.setData("text/plain", cardDrag);
+  c.classList.add("dragging");
+});
+document.addEventListener("dragover", (ev) => {
+  const c = cardDrag && ev.target.closest && ev.target.closest("[data-pdrag]");
+  if (!c) return;
+  ev.preventDefault();
+  document.querySelectorAll(".pcard.dropover").forEach((x) => x.classList.remove("dropover"));
+  if (c.dataset.pdrag !== cardDrag) c.classList.add("dropover");
+});
+document.addEventListener("drop", async (ev) => {
+  const c = cardDrag && ev.target.closest && ev.target.closest("[data-pdrag]");
+  if (!c) return;
+  ev.preventDefault();
+  const from = cardDrag, to = c.dataset.pdrag;
+  cardDrag = null;
+  if (from === to) return renderList();
+  const ids = profilesOf(ui.role).map((p) => p.id);
+  const fi = ids.indexOf(from), ti = ids.indexOf(to);
+  ids.splice(fi, 1);
+  ids.splice(ti, 0, from);
+  ids.forEach((id, i) => { const p = store.profiles.find((x) => x.id === id); if (p) p.order = i; });
+  const was = store.prefs.sort;
+  store.prefs.sort = "manual";
+  await saveStore();
+  renderList(); renderRail();
+  if (was !== "manual") toast("Ordem salva. A lista agora usa \"Minha ordem\".");
+});
+document.addEventListener("dragend", () => { cardDrag = null; });
+// 11. arrastar perks para trocar de lugar
+let dragFrom = null;
+document.addEventListener("dragstart", (ev) => {
+  const sl = ev.target.closest && ev.target.closest("[data-drag][draggable]");
+  if (!sl) return;
+  dragFrom = +sl.dataset.drag;
+  ev.dataTransfer.effectAllowed = "move";
+  ev.dataTransfer.setData("text/plain", String(dragFrom));
+  sl.classList.add("dragging");
+});
+document.addEventListener("dragend", () => { dragFrom = null; document.querySelectorAll(".dragging,.dropover").forEach((x) => x.classList.remove("dragging", "dropover")); });
+document.addEventListener("dragover", (ev) => {
+  const sl = ev.target.closest && ev.target.closest("[data-drag]");
+  if (sl && dragFrom !== null) { ev.preventDefault(); document.querySelectorAll(".dropover").forEach((x) => x.classList.remove("dropover")); sl.classList.add("dropover"); }
+});
+document.addEventListener("drop", (ev) => {
+  const sl = ev.target.closest && ev.target.closest("[data-drag]");
+  if (!sl || dragFrom === null) return;
+  ev.preventDefault();
+  const to = +sl.dataset.drag, from = dragFrom;
+  dragFrom = null;
+  if (to === from) return renderBuilder();
+  swapPerks(from, to);
+});
+function swapPerks(a, b) {
+  const d = ui.draft;
+  pushUndo();
+  [d.perks[a], d.perks[b]] = [d.perks[b], d.perks[a]];
+  [d.tiers[a], d.tiers[b]] = [d.tiers[b], d.tiers[a]];
+  // effects switched off follow their perk
+  const off = {};
+  for (const [k, v] of Object.entries(d.off || {})) {
+    const m = k.match(/^perk(\d)\|(.*)$/);
+    if (m && (+m[1] === a || +m[1] === b)) off[`perk${+m[1] === a ? b : a}|${m[2]}`] = v; else off[k] = v;
+  }
+  d.off = off;
+  const la = ui.locks.has("perk" + a), lb = ui.locks.has("perk" + b);
+  ui.locks.delete("perk" + a); ui.locks.delete("perk" + b);
+  if (la) ui.locks.add("perk" + b);
+  if (lb) ui.locks.add("perk" + a);
+  if (ui.slot === "perk" + a) ui.slot = "perk" + b; else if (ui.slot === "perk" + b) ui.slot = "perk" + a;
+  renderBuilder();
+}
+document.addEventListener("keydown", (ev) => {
+  if (ev.target.id === "btag" && ev.key === "Enter") { ev.preventDefault(); return addTag(ev.target.value); }
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ["=", "+", "-", "_", "0"].includes(ev.key)) {
+    ev.preventDefault();
+    return ev.key === "0" ? setZoom(1) : stepZoom(ev.key === "-" || ev.key === "_" ? -1 : 1);
+  }
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s" && ui.view === "build") { ev.preventDefault(); saveDraft(); }
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "f" && ui.view === "build") { ev.preventDefault(); openSearch(); }
+  const typing = ev.target.closest && ev.target.closest("input,textarea,select");
+  if (ev.key === "?" && !typing && !$(".modal")) { ev.preventDefault(); showKeys(); }
+  if ((ev.ctrlKey || ev.metaKey) && ui.view === "build" && !typing && !$(".modal")) {
+    const k = ev.key.toLowerCase();
+    if (k === "z" && !ev.shiftKey) { ev.preventDefault(); undoRedo(true); }
+    if (k === "y" || (k === "z" && ev.shiftKey)) { ev.preventDefault(); undoRedo(false); }
+  }
+  if (ev.key === "Escape" && ui.sel && ui.view === "list" && !$(".modal")) { ui.sel = null; return renderList(); }
+  if (ev.key === "Escape" && !ev.defaultPrevented && !$(".modal") && !$(".veil") && !(ev.target.closest && ev.target.closest("input,textarea"))) goBack();
+});
+
+/* ───────────── start ───────────── */
+for (const kind of ["items", "addons", "perks", "offerings"]) {
+  for (const e of DBD[kind]) e.text = e.desc.replace(/<[^>]+>/g, " ") + " " + (e.en || "");
+}
+await loadStore();
+storeDefaults();
+I18N.lang = store.prefs.lang === "en" ? "en" : "pt";
+document.documentElement.lang = I18N.lang === "en" ? "en" : "pt-BR";
+swapTexts();
+renderLang();
+watch();
+render();
+translateDom(document.body);
+if (tauri) tauri.window.getCurrentWindow().show();
+if (store.prefs.zoom && Math.abs(store.prefs.zoom - 1) > 0.001) setZoom(store.prefs.zoom);
+applyCb();
+applyHotkey();
+autoBackup();
+setTimeout(patchNotice, 4000);

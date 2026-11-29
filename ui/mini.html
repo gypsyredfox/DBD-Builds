@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DBD Builds - build atual</title>
+<link rel="stylesheet" href="css/mini.css">
+</head>
+<body>
+<header data-tauri-drag-region>
+  <span class="mark" data-tauri-drag-region></span>
+  <button id="mprev" class="nav" title="Perfil fixado anterior" aria-label="Perfil anterior"><svg viewBox="0 0 10 16"><path d="M8 2 2 8l6 6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
+  <b id="mname" data-tauri-drag-region>DBD Builds</b>
+  <span id="mpos" data-tauri-drag-region></span>
+  <button id="mnext" class="nav" title="Próximo perfil fixado" aria-label="Próximo perfil"><svg viewBox="0 0 10 16"><path d="m2 2 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
+  <button id="mpin" class="on" title="Sempre por cima" aria-label="Sempre por cima"><svg viewBox="0 0 16 16"><path d="M9.5 1.8 14.2 6.5l-1.4.6-2.6 2.6.3 3.2-1.2 1.2L6.6 11.4 3 15l-.9-.1L2 14l3.6-3.6-2.7-2.7 1.2-1.2 3.2.3L9.9 4.2z" fill="currentColor"/></svg></button>
+  <button id="mclose" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2 2 8" stroke="currentColor" stroke-width="1.2"/></svg></button>
+</header>
+<main id="body"></main>
+<script type="module" src="js/mini.js"></script>
+</body>
+</html>

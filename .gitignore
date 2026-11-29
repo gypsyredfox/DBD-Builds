@@ -1,0 +1,12 @@
+/target/
+/gen/
+/data/
+/ui/img/*
+!/ui/img/app-icon.png
+/ui/js/data.js
+/ui/js/known.js
+*.log
+__pycache__/
+HANDOFF*.md
+.claude/
+*.exe

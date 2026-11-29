@@ -1,0 +1,359 @@
+// DBD Builds — lógica sem interface: tempos reais, avisos de combinação,
+// funções (tags), código de compartilhamento e o atualizador de dados.
+
+const strip = (h) => String(h || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+export const textOf = (e) => e.en || strip(e.desc);
+const n1 = (v) => (Math.round(v * 10) / 10).toFixed(1).replace(".", ",");
+
+/* ───────────── 1. bônus em tempo real ───────────── */
+// tempos base do jogo (Dead by Daylight Wiki: Generators 90 cargas a 1/s, Health
+// States cura 16 cargas, Totems 14 s, Exit Gates 20 s, Chests 8 s, Sabotage 3 s)
+const BASE_TIME = {
+  "repair speed": ["gerador sozinho", 90],
+  "healing speed": ["curar alguém", 16],
+  "altruistic healing speed": ["curar alguém", 16],
+  "all healing speeds": ["curar", 16],
+  "self-healing speed": ["se curar", 16],
+  "sabotage speed": ["sabotar gancho", 3],
+  "cleansing speed": ["purificar totem", 14],
+  "blessing speed": ["abençoar totem", 14],
+  "exit gate opening speed": ["abrir portão", 20],
+  "chest searching speed": ["vasculhar baú", 8],
+};
+export const SURVIVOR_RUN = 4; // m/s
+/** Frase com o efeito real do total (ou null). killer = entrada do killer da build. */
+export function realEffect(stat, total, role, killer) {
+  const b = BASE_TIME[stat];
+  if (b && total > -1) {
+    const t = b[1] / (1 + total);
+    return `${b[0]}: ${n1(t)} s em vez de ${b[1]} s`;
+  }
+  if (stat === "haste" || stat === "movement speed") {
+    const base = role === "K" ? (killer && killer.speed) || 4.6 : SURVIVOR_RUN;
+    return `${role === "K" ? "killer" : "correndo"}: ${n1(base * (1 + total))} m/s em vez de ${n1(base)} m/s`;
+  }
+  if (stat === "hindered (on the other side)" && role === "K") {
+    return `Survivor correndo: ${n1(SURVIVOR_RUN * (1 + total))} m/s em vez de ${n1(SURVIVOR_RUN)} m/s`;
+  }
+  return null;
+}
+
+/* ───────────── 2. avisos de combinação ───────────── */
+const EXHAUST = /\bgains?\s+Exha/i;
+const NEEDS_ITEM = ["Streetwise", "Built to Last"];
+/** Lista de avisos (texto simples) para a build. */
+export function warningsOf(d, byName, killerOf) {
+  const out = [];
+  const perks = d.perks.map((n) => n && byName.perks.get(n)).filter(Boolean);
+  const names = perks.map((p) => p.name);
+  if (d.role === "S") {
+    const ex = perks.filter((p) => p.name !== "Adrenaline" && EXHAUST.test(textOf(p)));
+    if (ex.length > 1) out.push(`${ex.map((p) => p.name).join(" e ")} deixam você Exhausted: enquanto uma estiver em recarga, a outra também fica bloqueada. Só uma funciona por vez.`);
+    for (const n of NEEDS_ITEM) if (names.includes(n) && !d.item) out.push(`${n} só funciona com um item em mãos, e esta build está sem item.`);
+    const boons = names.filter((n) => n.startsWith("Boon"));
+    if (boons.length > 1) out.push(`${boons.length} Boons: cada um precisa de um totem diferente abençoado (14 s cada).`);
+  } else {
+    const hex = names.filter((n) => n.startsWith("Hex"));
+    if (hex.length > 2) out.push(`${hex.length} perks Hex: cada totem purificado leva uma delas embora. A build depende de os totens sobreviverem.`);
+    if (d.killer && !d.addons.some(Boolean)) out.push(`Os espaços de add-on de The ${d.killer} estão vazios.`);
+  }
+  if (!perks.length) out.push("Nenhuma perk equipada ainda.");
+  else if (perks.length < 4) out.push(`${4 - perks.length} espaço(s) de perk vazio(s).`);
+  return out;
+}
+
+/* ───────────── 4. funções (filtro do inventário) ───────────── */
+const T = (label, re, roles = "SK", nameRe) => ({ label, re, roles, nameRe });
+export const TAGS = {
+  gen: T("Gerador", /generator|repair/i),
+  slow: T("Atrasar geradores", /regress|block(?:ed|s)? .{0,30}generator|generator.{0,40}block/i, "K"),
+  heal: T("Cura", /\bheal|mend/i),
+  aura: T("Aura", /\baura/i),
+  chase: T("Perseguição", /chase|vault|pallet|haste|lunge|window/i),
+  exh: T("Exhaustion", /Exhausted/i, "S"),
+  exposed: T("Exposed", /Exposed/i, "K"),
+  totem: T("Totens", /totem/i),
+  hex: T("Hex", null, "K", /^Hex/),
+  boon: T("Boon", null, "S", /^Boon/),
+  scourge: T("Scourge Hook", null, "K", /^Scourge Hook/),
+  hook: T("Gancho e resgate", /\bhook|unhook|rescue/i),
+  stealth: T("Furtividade", /undetectable|scratch marks|pools? of blood|grunts of pain|terror radius|noise|crouch/i),
+  info: T("Informação", /reveal|killer instinct|see the|location/i),
+  items: T("Itens e baús", /\bitem|chest|toolbox|med-kit|flashlight/i, "S"),
+  end: T("Fim de jogo", /exit gate|end ?game|hatch|last survivor/i),
+};
+export function tagsOf(e, role) {
+  const t = textOf(e);
+  return Object.entries(TAGS).filter(([, g]) => g.roles.includes(role) && (g.nameRe ? g.nameRe.test(e.name) : g.re.test(t))).map(([k]) => k);
+}
+
+/* ───────────── 3. código de compartilhamento ───────────── */
+const b64u = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
+export function encodeBuild(p) {
+  return "DBDB1:" + b64u(JSON.stringify({ r: p.role, n: p.name, k: p.killer, i: p.item, a: p.addons, o: p.offering, p: p.perks, t: p.tiers, no: p.notes || "" }));
+}
+/** Acha um código DBDB1 em qualquer texto colado e devolve os campos (ou lança erro). */
+export function decodeBuild(text) {
+  const m = String(text).match(/DBDB1:([A-Za-z0-9_-]+)/);
+  if (!m) throw new Error("Não achei um código DBDB1 no texto colado.");
+  const o = JSON.parse(unb64u(m[1]));
+  if (o.r !== "S" && o.r !== "K") throw new Error("Código inválido.");
+  return { role: o.r, name: o.n || "Build importada", killer: o.k || null, item: o.i || null, addons: (o.a || [null, null]).slice(0, 2), offering: o.o || null, perks: (o.p || []).concat([null, null, null, null]).slice(0, 4), tiers: (o.t || [3, 3, 3, 3]).slice(0, 4), notes: o.no || "" };
+}
+
+/* ───────────── 12. atualizador de dados ───────────── */
+const API = "https://dbd.tricky.lol/api/";
+const WIKI_IMG = "https://deadbydaylight.wiki.gg/images/";
+const TIER = ["#199b1e", "#2f9cd6", "#ac3ee3"];
+const RAR = { common: "common", uncommon: "uncommon", rare: "rare", veryrare: "very-rare", visceral: "visceral" };
+const CAT = { toolbox: "Toolboxes", medkit: "Med-Kits", flashlight: "Flashlights", map: "Maps", key: "Keys", fogvial: "Fog Vials", firecracker: "Firecrackers" };
+const numS = (v) => String(v);
+export function sigOf(desc, tun) {
+  const s = (desc || "").replace(/\s+/g, "") + "|" + Object.keys(tun || {}).sort().map((k) => k + ":" + (Array.isArray(tun[k]) ? tun[k] : [tun[k]]).map(numS).join("/")).join(",");
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, "0");
+}
+/** Mesmo preenchimento de tools/official.py (texto oficial com valores dos tiers coloridos). */
+export function fillText(desc, tun) {
+  const t = Object.fromEntries(Object.entries(tun || {}).map(([k, v]) => [k.toLowerCase(), v]));
+  let h = String(desc || "").replace(/\{Tunable\.([^}]*)\}/g, (_, k) => {
+    const vals = t[k.split(".").pop().toLowerCase()];
+    if (!vals) return "?";
+    const a = Array.isArray(vals) ? vals : [vals];
+    if (a.length > 1 && new Set(a).size > 1) return a.map((v, i) => `<b><span style="color:${TIER[Math.min(i, 2)]}">${v}</span></b>`).join("/");
+    return `<b>${a[0]}</b>`;
+  });
+  h = h.replace(/\{Keyword\.([^}]*)\}/g, (_, k) => `<i><b>${k === "DeepWound" ? "Deep Wound" : k.charAt(0).toUpperCase() + k.slice(1)}</b></i>`);
+  h = h.replace(/\{Input\.([^}]*)\}/g, (_, k) => `<b>${k}</b>`);
+  h = h.replace(/<br>/g, "<br/>").replace(/\.(?=<b>|<i>|[A-Z])/g, ". ");
+  return h.trim();
+}
+const normName = (s) => String(s || "").replace(/^The /, "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+// wiki file names for an API image path (the wiki drops the "T_UI_" prefix of newer portraits)
+const filesOf = (img) => {
+  let b = String(img || "").split("/").pop();
+  if (!b) return [];
+  if (!b.endsWith(".png")) b += ".png";
+  const up = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  return [...new Set([up(b), up(b.replace(/^T_UI_/i, ""))])];
+};
+
+/**
+ * Baixa os dados oficiais e compara com a base embutida (known.js).
+ * fetchText(url) e fetchImage(url) vêm do backend. progress(msg) mostra o andamento.
+ * Devolve { extra, report } — extra é o conteúdo de dados-extra.json.
+ */
+export async function checkUpdate({ known, DBD, fetchText, fetchImage, progress, prev }) {
+  const get = async (k) => { progress(`Baixando ${k}…`); return JSON.parse(await fetchText(API + k)); };
+  const api = { perks: await get("perks"), items: await get("items"), addons: await get("addons"), offerings: await get("offerings"), characters: await get("characters") };
+  const killerByItem = {};
+  const charByIndex = {};
+  for (const [i, c] of Object.entries(api.characters)) { charByIndex[i] = c; if (c.role === "killer" && c.item) killerByItem[c.item] = c.name.replace(/^The /, ""); }
+  const has = (kind) => { const s = new Set(); for (const e of DBD[kind]) { s.add(normName(e.name)); if (e.name_wiki) s.add(normName(e.name_wiki)); } return s; };
+  const extra = { date: new Date().toISOString().slice(0, 10), perks: [], items: [], addons: [], offerings: [], killers: [], changed: {}, translations: (prev && prev.translations) || {} };
+  const report = { novos: [], alterados: [] };
+  const icon = async (img, fallback) => {
+    for (const f of filesOf(img)) { try { return await fetchImage(WIKI_IMG + encodeURIComponent(f)); } catch { /* try next name */ } }
+    return fallback;
+  };
+
+  for (const kind of ["perks", "items", "addons", "offerings"]) {
+    const names = has(kind);
+    for (const [id, v] of Object.entries(api[kind])) {
+      if (!v.description || !v.name) continue;
+      if (kind === "items" && v.type !== "item") continue;
+      const isNew = !(id in known[kind]);
+      if (isNew && names.has(normName(v.name))) continue; // já existe com outro id
+      const desc = fillText(v.description, v.tunables);
+      if (isNew) {
+        progress(`Novo: ${v.name}`);
+        const role = v.role === "killer" ? "K" : v.role === "survivor" ? "S" : "both";
+        const e = { name: v.name.replace(/[’‘]/g, "'"), desc, desc_en: desc, img: await icon(v.image, null), isNew: true, mods: extractMods(desc) };
+        if (kind === "perks") { e.role = role; const c = charByIndex[v.character]; if (c) e.owner = c.name.replace(/^The /, ""); }
+        if (kind === "items") { e.rarity = RAR[v.rarity] || "common"; e.category = CAT[v.item_type] || v.item_type; }
+        if (kind === "addons") {
+          e.rarity = RAR[v.rarity] || "common"; e.role = role === "K" ? "K" : "S";
+          if (e.role === "K") e.killer = killerByItem[(v.parents || [])[0]] || null; else e.category = CAT[v.item_type] || v.item_type;
+          if (e.role === "K" && !e.killer) continue;
+        }
+        if (kind === "offerings") { e.rarity = RAR[v.rarity] || "common"; e.role = role; }
+        extra[kind].push(e);
+        report.novos.push(`${e.name} (${{ perks: "perk", items: "item", addons: "add-on", offerings: "oferenda" }[kind]})`);
+      } else if (known[kind][id] !== sigOf(v.description, v.tunables)) {
+        const local = DBD[kind].find((e) => normName(e.name) === normName(v.name) || normName(e.name_wiki) === normName(v.name));
+        if (!local) continue;
+        (extra.changed[kind] ||= {})[local.name] = { desc, mods: extractMods(desc) };
+        report.alterados.push(local.name);
+      }
+    }
+  }
+  // killers novos
+  const kn = new Set(DBD.killers.map((k) => normName(k.name)));
+  for (const c of Object.values(api.characters)) {
+    if (c.role !== "killer" || c.id in known.characters || kn.has(normName(c.name))) continue;
+    progress(`Novo killer: ${c.name}`);
+    let tun = c.tunables || {};
+    if (typeof tun === "string") { try { tun = JSON.parse(tun.replace(/'/g, '"').replace(/None/g, "null")); } catch { tun = {}; } }
+    const pw = api.items[c.item] || {};
+    const name = c.name.replace(/^The /, "");
+    const pdesc = fillText(pw.description, pw.tunables);
+    extra.killers.push({ name, realName: "", power: pw.name || "", powerDesc: pdesc, powerDesc_en: pdesc, img: await icon(c.image, null), isNew: true,
+      speed: tun.MaxWalkSpeed ? tun.MaxWalkSpeed / 100 : null, terror: tun.TerrorRadius ? tun.TerrorRadius / 100 : null, height: c.height, difficulty: c.difficulty });
+    report.novos.push(`The ${name} (killer)`);
+  }
+  return { extra, report };
+}
+
+/** Junta dados-extra.json aos dados embutidos (antes de montar os índices). */
+export function mergeExtra(DBD, x) {
+  if (!x) return;
+  const trs = x.translations || {};
+  for (const kind of ["perks", "items", "addons", "offerings", "killers"]) {
+    const have = new Set(DBD[kind].map((e) => normName(e.name)));
+    for (const e of x[kind] || []) if (!have.has(normName(e.name))) DBD[kind].push(e);
+  }
+  for (const [kind, map] of Object.entries(x.changed || {})) {
+    for (const e of DBD[kind] || []) {
+      const c = map[e.name];
+      if (c) { e.en = strip(c.desc); e.desc = c.desc; e.desc_en = c.desc; e.changed = true; if (c.mods && c.mods.length) e.mods = c.mods; }
+    }
+  }
+  // 13. traduções feitas depois (pt-BR) para o que chegou em inglês
+  for (const kind of ["perks", "items", "addons", "offerings", "killers"]) {
+    for (const e of DBD[kind]) {
+      if (!(e.isNew || e.changed)) continue;
+      const t = trs[kind] && trs[kind][e.name];
+      const field = kind === "killers" ? "powerDesc" : "desc";
+      if (t) { e[field] = t; e.translated = true; } else e.pendingTr = true;
+    }
+  }
+  DBD.extraDate = x.date;
+}
+
+/* ───────────── 5. bônus em % dos textos oficiais em inglês ───────────── */
+const NUM = "[+-]?\\d+(?:\\.\\d+)?";
+const TIERS = `(?<val>${NUM}(?:\\s*/\\s*${NUM}){0,2})\\s*%`;
+const INC = "(?:increases?|increased|boosts?|raises?|has an increased|have an increased)";
+const DEC = "(?:reduces?|reduced|decreases?|decreased|lowers?|has a reduced|have a reduced)";
+const MOD_PATTERNS = [
+  [new RegExp(`\\b(?<verb>${INC}|${DEC})\\s+(?:the\\s+|your\\s+|its\\s+|their\\s+)?(?<stat>[A-Za-z' -]{3,60}?)\\s+by\\s+(?:a\\s+)?(?:stack-able\\s+)?${TIERS}`, "gi"), null],
+  [new RegExp(`\\b(?<verb>${INC}|${DEC})\\s+(?:the\\s+)?(?<stat>[A-Za-z' -]{3,60}?)\\s+of\\s+${TIERS}`, "gi"), null],
+  [new RegExp(`\\b(?:grants?|gain|gains|receive|benefit from)\\s+(?:a\\s+|an\\s+)?(?:stack-able\\s+)?${TIERS}\\s+(?<stat>Haste|Hindered)`, "gi"), "self"],
+  [new RegExp(`\\b(?:inflicts?|suffer(?:s)? from|applies?)\\s+(?:a\\s+|an\\s+)?${TIERS}\\s+(?<stat>Hindered|Haste)`, "gi"), "other"],
+  [new RegExp(`\\byou\\s+(?<stat>repair|heal|vault|cleanse|bless|sabotage|unhook|open)\\w*\\s+${TIERS}\\s+(?<dir>faster|slower)`, "gi"), "faster"],
+];
+const VERB_FIX = { heal: "healing speed", repair: "repair speed", vault: "vaulting speed", cleanse: "cleansing speed", bless: "blessing speed", sabotage: "sabotage speed", unhook: "unhooking speed", open: "unlocking speed" };
+const MOD_ALIAS = { "repair speeds": "repair speed", "repairing speed": "repair speed", "vault speed": "vaulting speed", "healing speeds": "healing speed",
+  "altruistic healing speeds": "altruistic healing speed", "personal healing speed": "self-healing speed", "self-heal speed": "self-healing speed", "vaulting speeds": "vaulting speed" };
+const normStat = (x) => { x = x.trim().toLowerCase().replace(/\s+/g, " ").replace(/^(?:the|your|its|their|a|an)\s+/, ""); return MOD_ALIAS[x] || x; };
+/** Bônus percentuais somáveis de um texto oficial em inglês (mesmas regras de tools/mods.py). */
+export function extractMods(html) {
+  let text = String(html || "").replace(/<li>/gi, " ").replace(/<\/li>/gi, ". ").replace(/<[^>]+>/g, " ");
+  text = text.replace(/\s+/g, " ").replace(/\s+([.,:;%])/g, "$1");
+  const sents = text.split(/(?<=[.!])\s+(?=[A-Z"'(])/);
+  const out = [];
+  for (const sn of sents) {
+    if (!sn.includes("%")) continue;
+    for (const [re, mode] of MOD_PATTERNS) {
+      re.lastIndex = 0;
+      for (const m of sn.matchAll(re)) {
+        const vals = m.groups.val.split(/\s*\/\s*/).map(Number);
+        let stat, sign = 1;
+        if (mode === "faster") { stat = VERB_FIX[m.groups.stat.toLowerCase()]; if (m.groups.dir.toLowerCase() === "slower") sign = -1; }
+        else if (mode) stat = m.groups.stat.toLowerCase() + (mode === "other" ? " (on the other side)" : "");
+        else { stat = normStat(m.groups.stat); if (new RegExp("^" + DEC, "i").test(m.groups.verb)) sign = -1; }
+        if (!stat || stat.length < 3 || stat.length > 60 || stat.includes("following")) continue;
+        out.push({ stat, v: vals.map((x) => Math.round(sign * Math.abs(x) / 100 * 1e5) / 1e5), text: sn.trim() });
+      }
+    }
+  }
+  return out;
+}
+
+/* ───────────── 3. cargas e duração do item ───────────── */
+const firstNum = (t, re) => { const m = t.match(re); return m ? +m[1] : 0; };
+/** Recursos do item com os add-ons: [{label, value}] e uma frase de uso real. */
+export function itemResource(item, addons, totals) {
+  if (!item) return null;
+  const t = textOf(item);
+  const cat = item.category;
+  const add = (re) => addons.reduce((n, a) => n + firstNum(textOf(a), re), 0);
+  const eff = totals["item efficiency"] || 0;
+  const rows = [];
+  if (cat === "Toolboxes" || cat === "Med-Kits") {
+    const base = firstNum(t, /(\d+)\s*charges/i);
+    const plus = add(/adds?\s+(\d+)\s*charges/i);
+    const ch = (base + plus) * (1 + eff);
+    if (cat === "Toolboxes") {
+      const rs = totals["repair speed"] || 0;
+      const gen = ch * (1 + rs) / 90;
+      rows.push(["cargas", `${base}${plus ? ` + ${plus}` : ""}${eff ? ` (eficiência ${eff > 0 ? "+" : ""}${Math.round(eff * 100)} %)` : ""}`]);
+      rows.push(["rende", `≈ ${Math.round(gen * 100)} % de um gerador consertando sozinho`]);
+      if (/sabotage/i.test(t)) rows.push(["ou", `≈ ${Math.floor(ch / 6)} sabotagens de gancho (6 cargas cada)`]);
+    } else {
+      const hs = (totals["altruistic healing speed"] || 0) + (totals["healing speed"] || 0);
+      rows.push(["cargas", `${base}${plus ? ` + ${plus}` : ""}${eff ? ` (eficiência ${eff > 0 ? "+" : ""}${Math.round(eff * 100)} %)` : ""}`]);
+      rows.push(["rende", `≈ ${(Math.round(ch * (1 + hs) / 16 * 10) / 10).toString().replace(".", ",")} curas completas em outro Survivor (16 cargas cada)`]);
+    }
+  } else if (cat === "Flashlights") {
+    const base = firstNum(t, /(\d+)\s*seconds/i);
+    const plus = add(/adds?\s+(\d+)\s*seconds/i);
+    rows.push(["uso", `${base}${plus ? ` + ${plus}` : ""} = ${base + plus} s de luz${eff ? ` (eficiência ${Math.round(eff * 100)} %: ≈ ${Math.round((base + plus) * (1 + eff))} s)` : ""}`]);
+  } else if (cat === "Maps" || cat === "Keys" || cat === "Fog Vials") {
+    const base = firstNum(t, /(\d+)\s*charges/i);
+    const plus = add(/(?:increases?\s+an?\s+\S+\s+charges\s+by|adds?)\s+(\d+)/i) - add(/reduces\s+number\s+of\s+charges\s+by\s+(\d+)/i);
+    if (base) rows.push(["cargas", `${base}${plus ? ` ${plus > 0 ? "+" : "−"} ${Math.abs(plus)}` : ""} = ${base + plus} usos`]);
+    const secs = firstNum(t, /(\d+)\s*seconds/i);
+    if (secs) rows.push([cat === "Fog Vials" ? "névoa" : "aura", `${secs} s por uso`]);
+  }
+  return rows.length ? rows : null;
+}
+
+/* ───────────── 13. traduções pendentes ───────────── */
+export function pendingTranslations(DBD) {
+  const out = [];
+  for (const kind of ["perks", "items", "addons", "offerings", "killers"]) {
+    for (const e of DBD[kind]) if (e.pendingTr) out.push({ kind, name: e.name, en: kind === "killers" ? e.powerDesc_en || e.powerDesc : e.desc_en || e.desc });
+  }
+  return out;
+}
+const numsOf = (h) => (strip(h).match(/\d+(?:[.,]\d+)?/g) || []).map((x) => x.replace(",", ".")).sort().join("|");
+/** Lê o JSON de traduções colado ({ kind: { nome: html } }) e confere os números. */
+export function parseTranslations(text, pend) {
+  const m = String(text).match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("Não achei um bloco JSON no texto colado.");
+  const o = JSON.parse(m[0]);
+  const ok = {}, bad = [];
+  for (const p of pend) {
+    const t = o[p.kind] && o[p.kind][p.name];
+    if (!t) continue;
+    if (numsOf(t) !== numsOf(p.en)) { bad.push(p.name); continue; }
+    (ok[p.kind] ||= {})[p.name] = t;
+  }
+  return { ok, bad };
+}
+
+/* ───────────── 15. checagem leve de patch (sem baixar ícones, sem aplicar nada) ───────────── */
+/** Conta o que o jogo tem de novo ou alterado que ainda não está no programa (nem aplicado). */
+export async function quickCheck({ known, DBD, extra, fetchText }) {
+  const api = {};
+  for (const k of ["perks", "items", "addons", "offerings", "characters"]) api[k] = JSON.parse(await fetchText(API + k));
+  let novos = 0, alterados = 0;
+  for (const kind of ["perks", "items", "addons", "offerings"]) {
+    const names = new Set();
+    for (const e of DBD[kind]) { names.add(normName(e.name)); if (e.name_wiki) names.add(normName(e.name_wiki)); }
+    for (const [id, v] of Object.entries(api[kind])) {
+      if (!v.description || !v.name) continue;
+      if (kind === "items" && v.type !== "item") continue;
+      if (!(id in known[kind])) { if (!names.has(normName(v.name))) novos++; continue; }
+      if (known[kind][id] === sigOf(v.description, v.tunables)) continue;
+      const local = DBD[kind].find((e) => normName(e.name) === normName(v.name) || normName(e.name_wiki) === normName(v.name));
+      if (local && !(extra && extra.changed && extra.changed[kind] && extra.changed[kind][local.name])) alterados++;
+    }
+  }
+  const kn = new Set(DBD.killers.map((k) => normName(k.name)));
+  for (const c of Object.values(api.characters)) if (c.role === "killer" && !(c.id in known.characters) && !kn.has(normName(c.name))) novos++;
+  return { novos, alterados };
+}

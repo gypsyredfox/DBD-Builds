@@ -102,7 +102,7 @@ const D = {
   "Etiquetar perfis": "Tag profiles", "Etiquetar": "Tag", "Tirar etiqueta": "Remove tag", "Tirar": "Remove", "Etiqueta": "Tag", "Excluir perfis?": "Delete profiles?",
   "Perfis fixados.": "Profiles pinned.", "Perfis desafixados.": "Profiles unpinned.", "Etiqueta adicionada.": "Tag added.", "Etiqueta removida.": "Tag removed.", "Os perfis selecionados não têm etiquetas.": "The selected profiles have no tags.",
   "Formato": "Format", "Larga": "Wide", "Vertical": "Vertical", "Compacta": "Compact",
-  "1200 × 675: a build completa com bônus e notas": "1200 × 675: the full build with bonuses and notes", "1080 × 1920: para stories e status": "1080 × 1920: for stories and status", "1000 × 330: só as 4 perks, para colar no Discord": "1000 × 330: just the 4 perks, to paste on Discord",
+  "1200 × 675: a build completa com bônus e notas": "1200 × 675: the full build with bonuses and notes", "1080 × 1920: para stories e status": "1080 × 1920: for stories and status", "1000 × 520: perks e peças com nomes, para colar no Discord": "1000 × 520: perks and pieces with names, to paste on Discord",
   "Crie um perfil primeiro: a mini janela mostra uma build.": "Create a profile first: the mini window shows a build.", "Tecla da mini janela desligada.": "Mini window key turned off.",
   "Crie pelo menos um perfil de Survivor para montar um time.": "Create at least one Survivor profile to build a team.",
   "Time copiado: o texto tem a build e o código de cada jogador.": "Team copied: the text has each player's build and code.",

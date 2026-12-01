@@ -44,3 +44,13 @@ header .nav[hidden] { display: none; }
 /* modo daltônico: azul/laranja e setas */
 .cb .bon b.pos { color: #4aa3ff; } .cb .bon b.neg { color: #ff9f1a; }
 .cb .bon b.pos::before { content: "▲ "; font-size: 10px; } .cb .bon b.neg::before { content: "▼ "; font-size: 10px; }
+/* item, add-ons e oferenda com nome embaixo */
+.gear { align-items: flex-start; }
+.gk-row { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.gk { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.gk .t, .gk .t.sm, .gk .t.off { width: 44px; height: 44px; margin: 0; }
+.gk .t.killer { width: 48px; height: 48px; }
+.gk i { font: 600 10px/1.15 "Roboto Condensed", sans-serif; font-style: normal; text-transform: uppercase; text-align: center; color: #e8e4de; overflow-wrap: anywhere; }
+.gk i, .pk i { width: 100%; overflow: hidden; overflow-wrap: normal; word-break: normal; }
+header .char { width: 26px; height: 26px; }
+header .char[hidden] { display: none; }

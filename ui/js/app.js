@@ -1911,7 +1911,7 @@ async function openShrine() {
 /* ───────────── 4. build como imagem ───────────── */
 const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 /* ───────────── 10. formatos da imagem ───────────── */
-const IMG_FMTS = [["wide", "Larga", "1200 × 675: a build completa com bônus e notas"], ["tall", "Vertical", "1080 × 1920: para stories e status"], ["compact", "Compacta", "1000 × 330: só as 4 perks, para colar no Discord"]];
+const IMG_FMTS = [["wide", "Larga", "1200 × 675: a build completa com bônus e notas"], ["tall", "Vertical", "1080 × 1920: para stories e status"], ["compact", "Compacta", "1000 × 520: perks e peças com nomes, para colar no Discord"]];
 const posCol = (pos) => (store.prefs && store.prefs.cb ? (pos ? "#4aa3ff" : "#ff9f1a") : (pos ? "#7fb35a" : "#e0473f"));
 const cbMark = (pos) => (store.prefs && store.prefs.cb ? (pos ? "▲ " : "▼ ") : "");
 /** Ferramentas de desenho comuns aos formatos. */
@@ -1936,6 +1936,31 @@ function canvasKit(g) {
     }
     g.textAlign = "left";
   };
+  // texto centralizado que encolhe até `min` e depois quebra em no máximo 2 linhas; devolve o y abaixo da última linha
+  const fit = (txt, x, y, w, max, min, weight, col) => {
+    g.fillStyle = col; g.textAlign = "center";
+    let fs = max;
+    for (; fs > min; fs--) { g.font = `${weight} ${fs}px 'Roboto Condensed'`; if (g.measureText(txt).width <= w) break; }
+    g.font = `${weight} ${fs}px 'Roboto Condensed'`;
+    const lines = []; let cur = "";
+    for (const wd of txt.split(" ")) { const t = cur ? cur + " " + wd : wd; if (!cur || g.measureText(t).width <= w) cur = t; else { lines.push(cur); cur = wd; } }
+    if (cur) lines.push(cur);
+    if (lines.length > 2) {
+      let l2 = lines.slice(1).join(" ");
+      while (l2.length && g.measureText(l2 + "…").width > w) l2 = l2.slice(0, -1);
+      lines.length = 1; lines.push(l2.trim() + "…");
+    }
+    lines.forEach((l, i) => g.fillText(l, x + w / 2, y + i * (fs + 2)));
+    g.textAlign = "left";
+    return y + lines.length * (fs + 2);
+  };
+  // nome em inglês (branco) e, embaixo, em português (cinza) quando for diferente
+  const label2 = (kind, e, x, y, w, max = 17) => {
+    const en = kind === "killers" ? "The " + e.name : e.name;
+    const pt = e.name_pt && fold(e.name_pt) !== fold(en) ? e.name_pt : "";
+    const ny = fit(en.toUpperCase(), x, y, w, max, Math.round(max * .72), 700, "#e8e4de");
+    return pt ? fit(pt.toUpperCase(), x, ny + 1, w, Math.round(max * .82), Math.round(max * .62), 600, "#9d978f") : ny;
+  };
   const portrait = async (ch, cx, cy, rad) => {
     const im = await loadImg(ch.img);
     if (!im) return;
@@ -1943,7 +1968,7 @@ function canvasKit(g) {
     g.drawImage(im, cx - rad, cy - rad, rad * 2, rad * 2); g.restore();
     g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.stroke();
   };
-  return { drawTile, label, portrait };
+  return { drawTile, label, label2, portrait };
 }
 async function fontsReady() { await Promise.all(["800 64px 'Roboto Condensed'", "700 20px 'Roboto Condensed'", "400 16px Roboto"].map((f) => document.fonts.load(f))); }
 async function drawWide(p) {
@@ -1974,39 +1999,20 @@ async function drawWide(p) {
       g.fillStyle = "#c4bfb7"; g.font = "700 15px 'Roboto Condensed'"; g.textAlign = "center"; g.fillText(ch.name.toUpperCase(), 1086, 166); g.textAlign = "left";
     }
   }
-  const drawTile = async (kind, e, tier, x, y, sz) => {
-    if (kind === "killers") { const im = await loadImg(e.img); if (im) g.drawImage(im, x, y, sz, sz); return; }
-    const b = await loadImg(bgFor(kind, e, tier)); const ic = await loadImg(e.img);
-    if (b) g.drawImage(b, x, y, sz, sz);
-    const ins = kind === "perks" ? .06 : .08;
-    if (ic) g.drawImage(ic, x + sz * ins, y + sz * ins, sz * (1 - 2 * ins), sz * (1 - 2 * ins));
-  };
-  // legenda centralizada que encolhe (e depois quebra em 2 linhas) para as vizinhas nunca se sobreporem
-  const label = (t, x, y, w) => {
-    g.fillStyle = "#e8e4de"; g.textAlign = "center";
-    const txt = t.toUpperCase();
-    let fs = 17;
-    for (; fs > 12; fs--) { g.font = `700 ${fs}px 'Roboto Condensed'`; if (g.measureText(txt).width <= w) break; }
-    if (g.measureText(txt).width <= w) g.fillText(txt, x + w / 2, y);
-    else {
-      const words = txt.split(" "); let a1 = "";
-      while (words.length && g.measureText(a1 + words[0]).width <= w) a1 += words.shift() + " ";
-      g.fillText(a1.trim(), x + w / 2, y); g.fillText(words.join(" "), x + w / 2, y + fs + 2);
-    }
-    g.textAlign = "left";
-  };
+  // legendas: nome em inglês e, embaixo, em português (encolhe e quebra para as vizinhas nunca se sobreporem)
+  const { drawTile, label2 } = canvasKit(g);
   for (let i = 0; i < 4; i++) {
     const e = p.perks[i] && byName.perks.get(p.perks[i]);
-    const x = 54 + i * 168, y = 168;
-    if (e) { await drawTile("perks", e, p.tiers[i], x, y, 150); label(dn(e), x, y + 166, 150); }
-    else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 40, y + 40, 70, 70); }
+    const x = 54 + i * 168, y = 156;
+    if (e) { await drawTile("perks", e, p.tiers[i], x + 7, y, 136); label2("perks", e, x, y + 152, 150); }
+    else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 40, y + 33, 70, 70); }
   }
-  const gy = 380;
+  const gy = 392;
   const main = K ? p.killer && killers.get(p.killer) : p.item && byName.items.get(p.item);
-  if (main) { await drawTile(K ? "killers" : "items", main, 3, 54, gy, 110); label(K ? kdn(main) : dn(main), 40, gy + 128, 138); }
-  for (let i = 0; i < 2; i++) { const a = p.addons[i] && byName.addons.get(p.addons[i]); if (a) { await drawTile("addons", a, 3, 210 + i * 120, gy + 12, 92); label(dn(a), 200 + i * 120, gy + 128, 112); } }
+  if (main) { await drawTile(K ? "killers" : "items", main, 3, 59, gy, 100); label2(K ? "killers" : "items", main, 40, gy + 116, 138); }
+  for (let i = 0; i < 2; i++) { const a = p.addons[i] && byName.addons.get(p.addons[i]); if (a) { await drawTile("addons", a, 3, 214 + i * 120, gy + 8, 84); label2("addons", a, 200 + i * 120, gy + 116, 112); } }
   const off = p.offering && byName.offerings.get(p.offering);
-  if (off) { await drawTile("offerings", off, 3, 520, gy + 6, 100); label(dn(off), 490, gy + 128, 160); }
+  if (off) { await drawTile("offerings", off, 3, 524, gy + 4, 92); label2("offerings", off, 490, gy + 116, 160); }
   // bonuses
   const tot = totalsOf(p).slice(0, 7);
   let ty = 180;
@@ -2037,7 +2043,7 @@ async function drawTall(p) {
   const W = 1080, H = 1920, c = document.createElement("canvas");
   c.width = W; c.height = H;
   const g = c.getContext("2d");
-  const { drawTile, label, portrait } = canvasKit(g);
+  const { drawTile, label2, portrait } = canvasKit(g);
   const K = p.role === "K";
   g.fillStyle = "#08080a"; g.fillRect(0, 0, W, H);
   const bg = await loadImg(`img/poster_${K ? "killer" : "survivor"}.webp`);
@@ -2049,8 +2055,8 @@ async function drawTall(p) {
   g.textBaseline = "middle";
   let y = 150;
   const ch = !K && p.char && charOf(p.char);
-  if (ch) { await portrait(ch, W / 2, 230, 130); y = 420; }
-  else if (K && p.killer && killers.get(p.killer)) { await drawTile("killers", killers.get(p.killer), 3, W / 2 - 130, 100, 260); y = 420; }
+  if (ch) { await portrait(ch, W / 2, 190, 110); y = 340; }
+  else if (K && p.killer && killers.get(p.killer)) { await drawTile("killers", killers.get(p.killer), 3, W / 2 - 110, 80, 220); y = 340; }
   g.fillStyle = red; g.fillRect(W / 2 - 60, y - 4, 120, 5);
   g.fillStyle = "#c4bfb7"; g.font = "700 30px 'Roboto Condensed'"; g.textAlign = "center";
   g.fillText((K ? "KILLER" : "SURVIVOR") + (ch ? "  ·  " + ch.name.toUpperCase() : K && p.killer ? "  ·  " + KDN(p.killer).toUpperCase() : ""), W / 2, y + 40);
@@ -2058,57 +2064,75 @@ async function drawTall(p) {
   let fs = 92; const name = (p.name || "Build").toUpperCase().slice(0, 30);
   for (; fs > 48; fs -= 4) { g.font = `800 ${fs}px 'Roboto Condensed'`; if (g.measureText(name).width <= W - 120) break; }
   g.fillText(name, W / 2, y + 120); g.textAlign = "left";
-  // perks 2 × 2
-  const py = y + 200, sz = 300;
+  // perks 2 × 2 (nome em inglês e, embaixo, em português)
+  const py = y + 200, sz = 240;
   for (let i = 0; i < 4; i++) {
     const e = p.perks[i] && byName.perks.get(p.perks[i]);
-    const x = i % 2 ? W / 2 + 30 : W / 2 - 30 - sz, yy = py + Math.floor(i / 2) * (sz + 90);
-    if (e) { await drawTile("perks", e, p.tiers[i], x, yy, sz); label(dn(e), x, yy + sz + 26, sz, 30); }
-    else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 90, yy + 90, 120, 120); }
+    const x = i % 2 ? W / 2 + 40 : W / 2 - 40 - sz, yy = py + Math.floor(i / 2) * (sz + 150);
+    if (e) { await drawTile("perks", e, p.tiers[i], x, yy, sz); label2("perks", e, x - 30, yy + sz + 24, sz + 60, 30); }
+    else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 60, yy + 60, 120, 120); }
   }
   // linha das peças
-  const gy = py + 2 * (sz + 90) + 10;
+  const gy = py + 2 * (sz + 150) + 10;
   const gear = [];
   const main = K ? null : p.item && byName.items.get(p.item);
   if (main) gear.push(["items", main]);
   p.addons.forEach((n) => { const a = n && byName.addons.get(n); if (a) gear.push(["addons", a]); });
   const off = p.offering && byName.offerings.get(p.offering);
   if (off) gear.push(["offerings", off]);
-  const gs = 150, gw = gear.length * gs + Math.max(0, gear.length - 1) * 40;
-  for (let i = 0; i < gear.length; i++) { const x = (W - gw) / 2 + i * (gs + 40); await drawTile(gear[i][0], gear[i][1], 3, x, gy, gs); label(gear[i][0] === "killers" ? kdn(gear[i][1]) : dn(gear[i][1]), x - 20, gy + gs + 24, gs + 40, 22); }
+  const gs = 140, gap = 100, gw = gear.length * gs + Math.max(0, gear.length - 1) * gap;
+  let gb = gy;
+  for (let i = 0; i < gear.length; i++) { const x = (W - gw) / 2 + i * (gs + gap); await drawTile(gear[i][0], gear[i][1], 3, x, gy, gs); gb = Math.max(gb, label2(gear[i][0], gear[i][1], x - gap / 2 + 4, gy + gs + 24, gs + gap - 8, 27)); }
   // bonuses
-  let by = gy + (gear.length ? gs + 110 : 0);
   const tot = totalsOf(p).slice(0, 6);
+  // sobe os bônus só o necessário para a última linha caber na imagem
+  let by = Math.min(gear.length ? gb + 50 : gy, H - 60 - 52 - Math.max(0, tot.length - 1) * 44);
   if (tot.length) {
     g.fillStyle = red; g.fillRect(90, by - 14, 5, 28);
-    g.fillStyle = "#c4bfb7"; g.font = "700 28px 'Roboto Condensed'"; g.fillText(tr("BÔNUS SOMADOS"), 110, by); by += 56;
+    g.fillStyle = "#c4bfb7"; g.font = "700 28px 'Roboto Condensed'"; g.fillText(tr("BÔNUS SOMADOS"), 110, by); by += 52;
     for (const t of tot) {
-      g.fillStyle = posCol(t.total > 0); g.font = "800 38px 'Roboto Condensed'"; g.fillText(cbMark(t.total > 0) + fmtPct(t.total), 90, by);
-      g.fillStyle = "#eeebe6"; g.font = "600 28px 'Roboto Condensed'"; g.fillText(statName(t.stat).toUpperCase().slice(0, 34), 320, by);
-      by += 52;
+      g.fillStyle = posCol(t.total > 0); g.font = "800 36px 'Roboto Condensed'"; g.fillText(cbMark(t.total > 0) + fmtPct(t.total), 90, by);
+      g.fillStyle = "#eeebe6"; g.font = "600 27px 'Roboto Condensed'"; g.fillText(statName(t.stat).toUpperCase().slice(0, 34), 320, by);
+      by += 44;
     }
   }
+  // marca no canto de cima (embaixo ficam os bônus)
   const logo = await loadImg(UIC("logo"));
-  if (logo) g.drawImage(logo, 90, H - 110, 44, 44);
-  g.fillStyle = "#8f8a83"; g.font = "700 26px 'Roboto Condensed'"; g.fillText("DBD BUILDS", 146, H - 88);
+  if (logo) g.drawImage(logo, 60, 48, 44, 44);
+  g.fillStyle = "#8f8a83"; g.font = "700 26px 'Roboto Condensed'"; g.fillText("DBD BUILDS", 116, 70);
   return c.toDataURL("image/png");
 }
-/** Compacta 1000 × 330: só as perks (para colar no Discord). */
+/** Compacta 1000 × 520: perks e peças com nomes em inglês e português (para colar no Discord). */
 async function drawCompact(p) {
   await fontsReady();
-  const W = 1000, H = 330, c = document.createElement("canvas");
+  const W = 1000, H = 520, c = document.createElement("canvas");
   c.width = W; c.height = H;
   const g = c.getContext("2d");
-  const { drawTile, label } = canvasKit(g);
+  const { drawTile, label2 } = canvasKit(g);
+  const K = p.role === "K";
   g.fillStyle = "#0b0b0d"; g.fillRect(0, 0, W, H);
   g.textBaseline = "middle";
   g.fillStyle = "#c4161d"; g.fillRect(30, 26, 4, 22);
   g.fillStyle = "#fff"; g.font = "800 28px 'Roboto Condensed'"; g.fillText((p.name || "Build").toUpperCase().slice(0, 40), 44, 38);
   for (let i = 0; i < 4; i++) {
     const e = p.perks[i] && byName.perks.get(p.perks[i]);
-    const x = 40 + i * 240, y = 72, sz = 190;
-    if (e) { await drawTile("perks", e, p.tiers[i], x + 5, y, sz); label(dn(e), x - 10, y + sz + 30, 220, 20); }
-    else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 60, y + 60, 70, 70); }
+    const x = 40 + i * 240, y = 66, sz = 160;
+    if (e) { await drawTile("perks", e, p.tiers[i], x + 20, y, sz); label2("perks", e, x - 10, y + sz + 22, 220, 20); }
+    else { g.strokeStyle = "rgba(255,255,255,.15)"; g.strokeRect(x + 65, y + 45, 70, 70); }
+  }
+  // linha das peças: item (ou killer), add-ons e oferenda
+  const gear = [];
+  const main = K ? p.killer && killers.get(p.killer) : p.item && byName.items.get(p.item);
+  if (main) gear.push([K ? "killers" : "items", main]);
+  p.addons.forEach((n) => { const a = n && byName.addons.get(n); if (a) gear.push(["addons", a]); });
+  const off = p.offering && byName.offerings.get(p.offering);
+  if (off) gear.push(["offerings", off]);
+  const gy = 330, gs = 84;
+  if (gear.length) { g.strokeStyle = "rgba(255,255,255,.08)"; g.beginPath(); g.moveTo(40, gy - 20); g.lineTo(W - 40, gy - 20); g.stroke(); }
+  for (let i = 0; i < gear.length; i++) {
+    const cx = 40 + i * 240 + 100;
+    await drawTile(gear[i][0], gear[i][1], 3, cx - gs / 2, gy, gs);
+    label2(gear[i][0], gear[i][1], cx - 110, gy + gs + 20, 220, 18);
   }
   return c.toDataURL("image/png");
 }

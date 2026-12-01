@@ -491,7 +491,7 @@ export const HELP = {
     b: [
       P("Gera uma imagem 1200 × 675 da build, pronta para mandar: nome, lado, perks, item ou killer, add-ons, oferenda, os principais bônus somados, as notas e o código para importar.")
       + L([
-        "<b>Formato</b> (botões em cima da imagem): <b>Larga</b> 1200 × 675 com tudo (perks, peças, bônus, notas, código); <b>Vertical</b> 1080 × 1920 para stories e status, com retrato grande, perks em 2 × 2 e bônus; <b>Compacta</b> 1000 × 330 só com o nome e as 4 perks, para colar no Discord. O formato escolhido fica salvo, e o nome do arquivo ganha o sufixo do formato.",
+        "<b>Formato</b> (botões em cima da imagem): <b>Larga</b> 1200 × 675 com tudo (perks, peças, bônus, notas, código); <b>Vertical</b> 1080 × 1920 para stories e status, com retrato grande, perks em 2 × 2 e bônus; <b>Compacta</b> 1000 × 520 com o nome, as 4 perks e as peças, para colar no Discord. Em todos os formatos cada perk, item, add-on e oferenda aparece com o nome em inglês e, embaixo, em português. O formato escolhido fica salvo, e o nome do arquivo ganha o sufixo do formato.",
         "Se a build tem <b>personagem</b>, o retrato dele aparece no canto de cima.",
         "<b>Copiar imagem</b>: vai para a área de transferência; cole no Discord ou WhatsApp com Ctrl+V.",
         "<b>Salvar PNG</b>: salva direto na <b>pasta das imagens</b> (mostrada embaixo da imagem). Começa em Documentos › DBD Builds.",
@@ -500,7 +500,7 @@ export const HELP = {
       ]),
       P("Makes a 1200 × 675 picture of the build, ready to send: name, side, perks, item or killer, add-ons, offering, the main summed bonuses, the notes and the import code.")
       + L([
-        "<b>Format</b> (buttons above the image): <b>Wide</b> 1200 × 675 with everything (perks, pieces, bonuses, notes, code); <b>Vertical</b> 1080 × 1920 for stories and status, with a big portrait, perks in 2 × 2 and bonuses; <b>Compact</b> 1000 × 330 with just the name and the 4 perks, to paste on Discord. The chosen format is saved, and the file name gets the format suffix.",
+        "<b>Format</b> (buttons above the image): <b>Wide</b> 1200 × 675 with everything (perks, pieces, bonuses, notes, code); <b>Vertical</b> 1080 × 1920 for stories and status, with a big portrait, perks in 2 × 2 and bonuses; <b>Compact</b> 1000 × 520 with the name, the 4 perks and the pieces, to paste on Discord. In every format each perk, item, add-on and offering shows its English name with the Portuguese name below. The chosen format is saved, and the file name gets the format suffix.",
         "If the build has a <b>character</b>, their portrait shows in the top corner.",
         "<b>Copy image</b>: goes to the clipboard; paste it on Discord or WhatsApp with Ctrl+V.",
         "<b>Save PNG</b>: saves straight into the <b>images folder</b> (shown under the picture). It starts as Documents › DBD Builds.",

@@ -711,3 +711,7 @@ label.set-row:hover { background: rgba(255, 255, 255, .04); }
 .lang-menu label { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--ink-2); font-size: 13px; }
 .lang-menu select { width: 100%; }
 .lang-menu p { margin: 6px 0 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+/* nome do perfil sempre na linha inteira (o aviso "não salvo" encolhia o campo e o texto rolava para fora) */
+.b-head .name, .b-head:has(.dirty) .name, .b-head:has(.bchar):has(.dirty) .name { grid-row: 2; grid-column: 1 / -1 !important; }
+.b-head .dirty, .b-head:has(.dirty) .dirty { grid-row: 3; grid-column: 1 / -1 !important; justify-self: start; margin: 2px 0 0 6px; padding: 3px 7px; font-size: 10px; }
+.b-head:has(.bchar) .dirty { margin-left: 66px; }

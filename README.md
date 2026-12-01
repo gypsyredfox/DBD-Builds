@@ -57,14 +57,51 @@ Programa para Windows que monta, guarda e compara builds de **Dead by Daylight**
 - Perfis com nome, etiquetas, notas e personagem.
 - Fixar, ordenar ou organizar à mão, arrastando.
 - Seleção em lote; duplicar e excluir.
-- Salvar um perfil em arquivo e abrir de volta.
-- Backup em Documentos e backup automático diário, com restauração.
 
 ![Perfis](docs/prints/02-perfis.jpg)
 
-**Compartilhar** como texto para o Discord ou como código para outra pessoa importar.
+## Compartilhar, importar e exportar
+
+### Mandar uma build para alguém
+
+1. Abra o perfil e clique no botão **Compartilhar** (seta para cima, no topo do editor).
+2. Escolha:
+   - **Copiar texto:** a build escrita (personagem, item ou killer, add-ons, oferenda, perks com tier e notas), pronta para colar no Discord ou no WhatsApp. No fim do texto vai o código da build.
+   - **Copiar só o código:** só o código que começa com `DBDB1:`. Ele guarda a build inteira.
+   - **Salvar em arquivo:** salva o perfil como arquivo `.json` (o nome já vem com o nome do perfil). A pasta escolhida fica lembrada.
+3. Cole ou envie para a outra pessoa.
 
 ![Compartilhar build](docs/prints/09-compartilhar.jpg)
+
+### Receber uma build (importar)
+
+1. Na lista de perfis, clique em **Importar build**.
+2. Cole o texto inteiro que você recebeu ou só o código `DBDB1:`; o programa acha o código sozinho.
+3. Clique em **Importar**. A build vira um perfil novo seu (os outros não mudam) e abre no editor.
+
+Se alguma peça for de um patch mais novo que os seus dados, ela fica vazia e o nome aparece no aviso: use **Atualizar dados do jogo** e importe de novo.
+
+![Importar build](docs/prints/18-importar.jpg)
+
+### Abrir um perfil salvo em arquivo ou um backup
+
+1. Na lista de perfis, clique em **Restaurar** e escolha o arquivo `.json` (um perfil salvo com **Salvar em arquivo** ou um backup).
+2. Escolha:
+   - **Juntar:** mantém todos os seus perfis e adiciona os do arquivo. Se um perfil do arquivo for o mesmo que um seu, o seu é atualizado.
+   - **Substituir:** apaga os perfis atuais e fica só com os do arquivo. Serve para levar tudo de um PC para outro.
+
+![Restaurar backup](docs/prints/19-restaurar.jpg)
+
+### Backup de todos os perfis
+
+- **Backup** (na lista de perfis) salva todos os perfis num arquivo em Documentos › DBD Builds.
+- O backup automático guarda uma cópia por dia em Documentos › DBD Builds › Automático (os 10 mais recentes). Liga e desliga nas configurações.
+- Para trocar de PC: copie o arquivo de backup, abra o programa no PC novo e use **Restaurar › Substituir**.
+
+### Outras formas de compartilhar
+
+- **Build como imagem:** copie e cole a imagem direto no Discord (veja abaixo).
+- **Times SWF:** o botão **Copiar time** copia a build e o código de cada jogador, para mandar ao grupo; cada um importa a sua.
 
 ## Build como imagem
 

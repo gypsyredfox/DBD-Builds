@@ -1,78 +1,115 @@
 # DBD Builds
 
-Aplicativo de desktop (Windows, EXE único) para montar e organizar builds de **Dead by Daylight**: perfis de Sobrevivente e Assassino com perks, item ou poder, add-ons e oferenda, e a soma real de cada bônus numérico da build.
+Programa para Windows que monta, guarda e compara builds de **Dead by Daylight**, de Survivor e de Killer, e mostra a soma real de todos os bônus da build.
 
-## Download
+![Tela inicial](docs/prints/01-inicio.jpg)
 
-Baixe o `DBD-Builds.exe` da [última versão](../../releases/latest) e abra (não precisa instalar).
+## Montar a build
 
-O programa fica ligado às versões publicadas aqui: confere ao abrir e a cada 30 minutos. Quando sai uma versão nova, aparece um aviso **obrigatório** de atualização, com a lista do que mudou. **Atualizar agora** baixa o EXE novo, confere o SHA-256, troca o arquivo e reinicia. Sem internet o programa abre normalmente.
+- **Survivor:** personagem (com retrato), 4 perks, item, 2 add-ons e oferenda.
+- **Killer:** killer, 4 perks, 2 add-ons do poder e oferenda.
+- Cada perk em tier I, II ou III.
+- Lista de seleção com ícone, nome, raridade, de quem é a perk e a descrição completa.
+- Busca pelo nome em português ou em inglês, ou pelo efeito (ex.: "velocidade de reparo").
+- Filtros por tipo, função e estado, e "só as minhas".
+- Marcar as perks e os killers que você tem.
+- Arrastar para reordenar as perks.
+- Travar espaços com o cadeado.
+- Build aleatória que respeita os espaços travados e usa só o que você tem.
+- Desfazer e refazer (Ctrl+Z / Ctrl+Y).
+- Avisos de combinações que não funcionam juntas.
+- Cargas e duração reais do item com os add-ons escolhidos.
 
-## Funções
+![Editor de build de Survivor](docs/prints/03-editor-survivor.jpg)
 
-- Builds de Survivor e Killer salvas como perfis (etiquetas, personagem, notas, ordem manual, ações em lote)
-- Soma real dos bônus por efeito (Haste, velocidades de ação, durações...), penalidades e efeitos não numéricos
-- Ranking de peças por efeito, comparação de builds, times SWF
-- Santuário dos Segredos da semana
-- Build exportada como imagem (3 formatos), perfis salvos e restaurados em arquivo, backup automático diário
-- Mini janela sempre por cima, com tecla global
-- Idioma: tudo em português (com os nomes oficiais do jogo em pt-BR), tudo em inglês, ou misto, com o idioma dos nomes e o das descrições escolhidos à parte; a busca acha pelos dois nomes
-- Modo para daltonismo, zoom, tour guiado e ajuda "?" em cada parte
+**Prévia ao passar o mouse:** o cartão com a descrição aparece ao lado de cada peça escolhida.
 
-## Tecnologias
+![Prévia ao passar o mouse](docs/prints/04-previa-mouse.jpg)
 
-- [Tauri 2](https://tauri.app) + Rust (`src/main.rs`)
-- Interface em HTML/CSS/JavaScript puro (`ui/`), sem framework e sem bundler
-- Scripts em Python que geram os dados do jogo (`tools/`)
+**Pesquisa rápida (Ctrl+F):** acha qualquer perk, item, add-on, oferenda ou killer e equipa direto.
 
-## Dados e imagens do jogo NÃO estão no código
+![Pesquisa rápida](docs/prints/05-pesquisa.jpg)
 
-O código-fonte deste repositório tem só o código (o EXE das versões já vem com os dados e as imagens gerados). Os dados do jogo (perks, itens, add-ons, oferendas, descrições) e todas as imagens pertencem à Behaviour Interactive e não são distribuídos aqui. Eles são gerados no seu PC a partir de fontes públicas:
+**Killer:** atributos oficiais (velocidade, raio de terror, altura, dificuldade) e a descrição do poder.
 
-| Passo | Comando | Resultado |
-|-------|---------|-----------|
-| 1. Coletar a wiki | `python -I tools/scrape.py .` e depois copiar `data/dbd.json` para `data/dbd.wiki-backup.json` | `data/dbd.json` |
-| 2. Texto oficial do jogo | baixar os JSON da API dbd.tricky.lol em `data/official/` e rodar `python tools/official.py .` | `data/dbd.json` |
-| 3. Modificadores numéricos | `python tools/mods.py .` | `data/dbd.json` |
-| 4. Nomes oficiais em pt-BR | `python tools/names_pt.py .` (baixa a API com `?locale=pt-BR` em `data/official_pt/`) | `data/names_pt.json` |
-| 5. Dados do programa | `python tools/gen_data.py .` | `ui/js/data.js`, `ui/js/known.js` |
-| 6. Ícones | `python tools/icons.py .` | `ui/img/<tipo>/*.webp` |
-| 7. Retratos | `python tools/roster.py .` | `ui/img/roster/`, `ui/js/roster.js` |
-| 8. Arte do tema | `python tools/uitex.py .` / `python tools/poster.py .` | `ui/img/ui/`, `ui/img/bg/`, banners |
+![Editor de build de Killer](docs/prints/12-editor-killer.jpg)
 
-Fontes: [Dead by Daylight Wiki (wiki.gg)](https://deadbydaylight.wiki.gg) e a API [dbd.tricky.lol](https://dbd.tricky.lol). O começo de cada script explica as entradas exatas. Descrições em pt-BR (opcional): `tools/tr.py` (split / apply / status).
+## Bônus somados
 
-## Compilar
+- Soma real de cada efeito da build (Haste, velocidades de ação, durações e outros), com a regra de retornos decrescentes do jogo.
+- Penalidades e efeitos que não são números, listados à parte.
+- Resumo da build e gráfico do perfil (totens, gerador, cura, aura, gancho...).
 
-Requisitos: Rust (estável), Windows 10/11 com WebView2, Python 3 com Pillow e NumPy (para os scripts de dados).
+**Ranking por efeito:** todas as peças que dão um efeito, da maior para a menor, com botão para equipar.
 
-```powershell
-cargo build --release
-```
+![Ranking por efeito](docs/prints/06-ranking.jpg)
 
-O EXE fica em `target/release/dbd-builds.exe`, com a interface de `ui/` embutida. Para mexer só na interface, sirva a pasta `ui/` com qualquer servidor estático (por exemplo `python -m http.server 5184 --directory ui`).
+**Comparar builds** lado a lado, efeito por efeito.
 
-Testes das regras de soma dos bônus: `node tools/test-stack.mjs`.
+![Comparar builds](docs/prints/10-comparar.jpg)
 
-## Variáveis de ambiente
+**Times SWF:** junte até 4 builds e veja o que o grupo cobre, o que falta e o que se repete.
 
-- `DBDB_DATA_DIR` - guarda perfis e backups nesta pasta, em vez das pastas padrão (dados do app / Documentos)
-- `DBDB_ALLOW_SECOND_INSTANCE=1` - permite abrir uma segunda cópia (testes)
-- `DBDB_FAKE_VERSION=x.y.z` - finge ser outra versão (para testar a atualização)
+![Times SWF](docs/prints/11-times-swf.jpg)
 
-## Versões e atualização no programa
+## Perfis
 
-O atualizador (`app_update_check` / `app_update_install` em `src/main.rs`) lê `releases/latest` deste repositório e espera dois arquivos: `DBD-Builds.exe` e `DBD-Builds.exe.sha256` (`<sha256>  DBD-Builds.exe`). Uma release com tag (`vX.Y.Z`) maior que a versão em uso faz o aviso aparecer.
+- Perfis com nome, etiquetas, notas e personagem.
+- Fixar, ordenar ou organizar à mão, arrastando.
+- Seleção em lote; duplicar e excluir.
+- Salvar um perfil em arquivo e abrir de volta.
+- Backup em Documentos e backup automático diário, com restauração.
 
-Para publicar uma versão: copie `.env.example` para `.env` (ignorado pelo Git), preencha e rode `python tools/release.py X.Y.Z --notes-file notas.md` (`--dry-run` compila e confere sem enviar nada). As notas aparecem para todo mundo na janela de atualização ("O que mudou"): português primeiro, depois uma linha `---en---` e a parte em inglês; linhas com `- ` viram lista, `**negrito**`, `# subtítulo`. O script compila numa pasta neutra com `--remap-path-prefix`, recusa um EXE que tenha qualquer palavra de `PERSONAL_WORDS` do `.env` e cria a release.
+![Perfis](docs/prints/02-perfis.jpg)
 
-## Dados pessoais fora do GitHub
+**Compartilhar** como texto para o Discord ou como código para outra pessoa importar.
 
-- Valores pessoais (contas, e-mail, palavras a bloquear) ficam só no `.env`, que está no `.gitignore`.
-- `tools/check_personal.py` procura essas palavras nos arquivos do commit, na mensagem do commit e em binários. Instale como hooks do Git: `pre-commit` roda `python tools/check_personal.py --staged` e `commit-msg` roda `python tools/check_personal.py --msg "$1"`.
+![Compartilhar build](docs/prints/09-compartilhar.jpg)
 
-## Licença
+## Build como imagem
 
-Código: [MIT](LICENSE) (texto oficial em inglês; tradução em [LICENCA.md](LICENCA.md)). Fontes: veja [TERCEIROS.md](TERCEIROS.md).
+- Três formatos: Larga, Vertical (stories e status) e Compacta (Discord).
+- Cada perk, item, add-on e oferenda com o nome em inglês e em português.
+- Copiar a imagem ou salvar em PNG, com a pasta escolhida lembrada.
 
-Dead by Daylight é marca registrada da Behaviour Interactive Inc. Este é um projeto de fã, não oficial, sem ligação com a Behaviour Interactive nem aprovação dela.
+![Janela da imagem](docs/prints/07-imagem-janela.jpg)
+
+| Larga | Compacta |
+|-------|----------|
+| ![Imagem larga](docs/prints/08-imagem-wide.jpg) | ![Imagem compacta](docs/prints/08-imagem-compact.jpg) |
+
+<img src="docs/prints/08-imagem-tall.jpg" alt="Imagem vertical" width="360">
+
+## Durante a partida
+
+- Mini janela sempre por cima de tudo, com a build aberta: peças com nomes, bônus e notas.
+- Tecla de atalho global (F6 a F12) para abrir e fechar a mini janela sem sair do jogo.
+- Setas para trocar entre os perfis fixados.
+
+<img src="docs/prints/17-mini-janela.jpg" alt="Mini janela" width="344">
+
+## Sempre atualizado
+
+- Santuário dos Segredos da semana, com o preço e as perks que você ainda não tem.
+- Atualizar os dados do jogo dentro do programa depois de um patch, com aviso de patch novo.
+- Atualização do programa: ao abrir, avisa da versão nova e mostra o que mudou; um clique atualiza.
+
+![Santuário dos Segredos](docs/prints/13-santuario.jpg)
+
+## Conforto
+
+- Idioma: tudo em português (com os nomes oficiais do jogo em pt-BR), tudo em inglês, ou misto, com o idioma dos nomes e o das descrições escolhidos à parte.
+- Modo para daltonismo, tecla da mini janela, aviso de patch e backup automático nas configurações.
+- Zoom da interface.
+- Tour guiado por todas as partes e ajuda "?" em cada uma.
+- Tela de atalhos de teclado.
+
+![Idioma misto](docs/prints/14-idioma.jpg)
+
+![Configurações](docs/prints/15-configuracoes.jpg)
+
+![Tour guiado](docs/prints/16-tour.jpg)
+
+---
+
+Projeto de fã, não oficial. Dead by Daylight é marca registrada da Behaviour Interactive Inc.

@@ -721,3 +721,6 @@ label.set-row:hover { background: rgba(255, 255, 255, .04); }
 .hovcard .opt { margin: 0; content-visibility: visible; background: #17161a; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 18px 40px -10px #000; }
 .hovcard .o-desc { max-height: 46vh; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .hovcard { transition: none; transform: none; } }
+/* ranking: o seletor de efeito ocupa o espaço; o de tipo de peça fica com largura fixa (antes o efeito encolhia a 37 px) */
+.rk-pick #rkstat { flex: 1 1 auto; width: auto; min-width: 0; }
+.rk-pick #rkkind { flex: 0 0 210px; width: 210px; }

@@ -102,6 +102,7 @@ export const HELP = {
         "<b>Mini janela</b> (ícone de janelinha): abre uma janela pequena, <b>sempre por cima</b> de tudo (inclusive do jogo em tela cheia em janela), com personagem, item ou killer, add-ons, oferenda, perks, os 6 maiores bônus e as notas. Ela acompanha o editor na hora, mesmo antes de salvar. Arraste pela barra de cima, mude o tamanho pelas bordas; o alfinete liga ou desliga o \"sempre por cima\" e o X fecha. As <b>setas</b> da barra trocam entre os perfis fixados (ou todos, se nenhum estiver fixado), e a <b>tecla global</b> (F9, mudável em Configurações) mostra ou esconde a mini janela mesmo com o jogo em foco.",
         "<b>Editar</b>: muda o nome do perfil. <b>Duplicar</b>: cria uma cópia. <b>Lixeira</b>: exclui (pede confirmação).",
         "<b>Desfazer / Refazer</b> (Ctrl+Z / Ctrl+Y), acima dos espaços: voltam ou repetem qualquer mudança na build.",
+        "<b>Prévia</b>: passe o mouse sobre um espaço preenchido (perk, item, add-on, oferenda ou killer) e ao lado aparece o cartão com ícone, nome, raridade, de quem é e a descrição completa, igual ao da lista.",
       ])
       + P("<b>Como equipar</b><br>Clique num espaço (item, add-on, oferenda ou perk): o inventário embaixo passa a listar o que cabe ali. Clique numa opção para equipar. O <b>X</b> no canto de um espaço preenchido tira a peça. Para trocar, clique no espaço e escolha outra."),
       P("This is where you build. At the top is the profile name (click and type to change it) and the buttons:")
@@ -114,6 +115,7 @@ export const HELP = {
         "<b>Mini window</b> (small window icon): opens a small window, <b>always on top</b> of everything (including the game in borderless fullscreen), with character, item or killer, add-ons, offering, perks, the 6 biggest bonuses and the notes. It follows the editor at once, even before saving. Drag the top bar, resize from the edges; the pin turns \"always on top\" on or off and the X closes it. The <b>arrows</b> on the bar switch between pinned profiles (or all, if none is pinned), and the <b>global key</b> (F9, changeable in Settings) shows or hides the mini window even with the game focused.",
         "<b>Edit</b>: renames the profile. <b>Duplicate</b>: makes a copy. <b>Bin</b>: deletes it (asks to confirm).",
         "<b>Undo / Redo</b> (Ctrl+Z / Ctrl+Y), above the slots: step back or forward through any build change.",
+        "<b>Preview</b>: hover a filled slot (perk, item, add-on, offering or killer) and a card with icon, name, rarity, owner and the full description shows beside it, just like the one in the list.",
       ])
       + P("<b>How to equip</b><br>Click a slot (item, add-on, offering or perk): the inventory below lists what fits there. Click an option to equip it. The <b>X</b> in the corner of a filled slot removes the piece. To swap, click the slot and pick another."),
     ],

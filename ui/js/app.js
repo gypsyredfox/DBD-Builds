@@ -2517,3 +2517,58 @@ autoBackup();
 setTimeout(patchNotice, 4000);
 checkAppUpdate(false); // ao abrir: versão nova no GitHub = aviso obrigatório
 setInterval(() => checkAppUpdate(false), 30 * 60 * 1000); // e a cada 30 min com o programa aberto
+
+/* ───────────── 16. prévia ao passar o mouse nos espaços da build ─────────────
+   Mostra ao lado do espaço o mesmo cartão da lista de seleção (ícone, nome, raridade, dono, descrição). */
+const hov = { el: null, timer: 0, slot: null };
+function slotEntry(key) {
+  const d = ui.draft;
+  if (!d) return null;
+  if (key === "killer") { const k = d.killer && killers.get(d.killer); return k ? { kind: "killers", e: k } : null; }
+  if (key === "item") { const e = d.item && byName.items.get(d.item); return e ? { kind: "items", e } : null; }
+  if (key === "offering") { const e = d.offering && byName.offerings.get(d.offering); return e ? { kind: "offerings", e } : null; }
+  if (key.startsWith("addon")) { const e = d.addons[+key.slice(5)] && byName.addons.get(d.addons[+key.slice(5)]); return e ? { kind: "addons", e } : null; }
+  if (key.startsWith("perk")) { const i = +key.slice(4); const e = d.perks[i] && byName.perks.get(d.perks[i]); return e ? { kind: "perks", e, tier: d.tiers[i] } : null; }
+  return null;
+}
+function hoverCardHtml({ kind, e, tier = 3 }) {
+  if (kind === "killers") {
+    return `<div class="opt hc-opt"><span class="o-ic">${killerTile(e)}</span>
+      <span class="o-name"><b>${esc(kdn(e))}</b><span>${esc(kpw(e))}</span>${killerStats(e, true)}</span>
+      <span class="o-desc desc">${e.powerDesc || ""}</span></div>`;
+  }
+  const sub = kind === "perks" ? (e.owner ? `Perk de ${esc(ownerDn(e.owner))}` : "Perk geral")
+    : kind === "items" ? esc(CAT_PT[e.category] || e.category)
+    : kind === "offerings" ? (e.role === "both" ? "Survivor e Killer" : e.role === "S" ? "Survivor" : "Killer") : "";
+  return `<div class="opt hc-opt"><span class="o-ic">${tile(kind, e, tier)}</span>
+    <span class="o-name"><b>${esc(dn(e))}</b>${kind !== "perks" && e.rarity ? `<span class="rar ${e.rarity}">${RAR_PT[e.rarity] || e.rarity}</span>` : ""}<span>${sub}</span></span>
+    <span class="o-desc desc">${e.desc || ""}</span></div>`;
+}
+function hideHoverCard() {
+  clearTimeout(hov.timer); hov.slot = null;
+  if (hov.el) hov.el.classList.remove("show");
+}
+function showHoverCard(slot) {
+  const info = slotEntry(slot.dataset.slot);
+  if (!info || !slot.isConnected) return;
+  if (!hov.el) { hov.el = document.createElement("div"); hov.el.className = "hovcard"; hov.el.setAttribute("role", "tooltip"); document.body.appendChild(hov.el); }
+  hov.el.innerHTML = hoverCardHtml(info);
+  const r = slot.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  hov.el.style.left = "0px"; hov.el.style.top = "0px"; hov.el.classList.add("show");
+  const cw = hov.el.offsetWidth, ch = hov.el.offsetHeight, gap = 14;
+  let x = r.right + gap;
+  if (x + cw > W - 8) x = r.left - gap - cw; // sem espaço à direita: do lado esquerdo
+  if (x < 8) x = Math.max(8, Math.min(W - cw - 8, r.left + r.width / 2 - cw / 2)); // nem à esquerda: embaixo
+  let y = x === r.right + gap || x === r.left - gap - cw ? r.top + r.height / 2 - ch / 2 : r.bottom + gap;
+  y = Math.max(8, Math.min(H - ch - 8, y));
+  hov.el.style.left = Math.round(x) + "px"; hov.el.style.top = Math.round(y) + "px";
+}
+document.addEventListener("mouseover", (ev) => {
+  const slot = ev.target.closest && ev.target.closest(".builder .slot[data-slot]");
+  if (slot === hov.slot) return;
+  hideHoverCard();
+  if (!slot || document.body.classList.contains("dragging")) return;
+  hov.slot = slot;
+  hov.timer = setTimeout(() => showHoverCard(slot), 220);
+});
+for (const t of ["mousedown", "dragstart", "wheel", "keydown", "blur"]) window.addEventListener(t, hideHoverCard, true);

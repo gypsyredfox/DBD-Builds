@@ -138,7 +138,7 @@ export const EFFECTS = [
   { k: "se-incapacitated", t: "Incapacitated (Incapacitado)", d: "Não pode fazer ações como gerador, cura e totem. Faça o que tira o efeito (cada killer tem a sua maneira) antes de qualquer outra coisa." },
   { k: "se-madness", t: "Madness (Doctor)", d: "Nível 3 impede ações até você se acalmar (snap out). Saia da área do Doctor antes de acalmar." },
   { k: "se-cursed", t: "Cursed (Amaldiçoado)", d: "Sinal de Hex ativo em você. Procure o totem aceso: quebrar remove o efeito." },
-  { k: "se-blessed", t: "Blessed (Abençoado)", d: "Totem com boon ativo. Killers podem apagar o boon chutando o totem; boons em áreas de passagem duram mais." },
+  { k: "se-blessed", t: "Blessed (Abençoado)", d: "Totem com boon ativo. Killers podem apagar o boon chutando o totem; um survivor pode abençoar outro totem." },
   { k: "se-revealed", t: "Revealed (Revelado)", d: "O killer vê sua aura. Mude de direção quando a revelação acabar: ele vai para onde viu você." },
 ];
 

@@ -7,6 +7,7 @@ import { HELP, helpBtn } from "./help.js";
 import { startTour } from "./tour.js";
 import ROSTER from "./roster.js";
 import * as G from "./guide.js";
+import * as GEN from "./guide_en.js";
 import { I18N, tr, translateDom, watch, missing, untranslated } from "./i18n.js";
 import { realEffect, warningsOf, TAGS, tagsOf, encodeBuild, decodeBuild, checkUpdate, mergeExtra, itemResource, pendingTranslations, parseTranslations, quickCheck } from "./extras.js";
 
@@ -403,21 +404,25 @@ function renderHome() {
     </div></div></div>`;
 }
 /* ───────────── Informações Gerais ───────────── */
+// conteúdo e textos fixos seguem o idioma das descrições (bandeira EUA = inglês)
+const G_EN = { ...G, ...GEN, BP: { ...G.BP, ...GEN.BP } };
+let GL = G;
+const gt = (pt, en) => (I18N.lang === "en" ? en : pt);
 const G_TABS = [
-  ["bp", "bloodpoints", "Bloodpoints e P3"],
-  ["surv", "survivor", "Dicas de Survivor"],
-  ["kill", "killer", "Dicas de Killer"],
-  ["maps", "entity", "Mapas"],
-  ["killers", "slash", "Cada Killer"],
-  ["survivors", "lvl-s", "Cada Survivor"],
-  ["effects", "statuslist", "Efeitos de status"],
-  ["numbers", "skillchecks", "Números úteis"],
-  ["recent", "procedural", "Mudanças recentes"],
-  ["sources", "info", "Fontes"],
+  ["bp", "bloodpoints", "Bloodpoints e P3", "Bloodpoints & P3"],
+  ["surv", "survivor", "Dicas de Survivor", "Survivor tips"],
+  ["kill", "killer", "Dicas de Killer", "Killer tips"],
+  ["maps", "entity", "Mapas", "Maps"],
+  ["killers", "slash", "Cada Killer", "Each Killer"],
+  ["survivors", "lvl-s", "Cada Survivor", "Each Survivor"],
+  ["effects", "statuslist", "Efeitos de status", "Status effects"],
+  ["numbers", "skillchecks", "Números úteis", "Useful numbers"],
+  ["recent", "procedural", "Mudanças recentes", "Recent changes"],
+  ["sources", "info", "Fontes", "Sources"],
 ];
-const gKiller = (n) => G.KILLERS[n] || (Object.entries(G.KILLERS).find(([k]) => fold(k) === fold(n)) || [])[1];
+const gKiller = (n) => GL.KILLERS[n] || (Object.entries(GL.KILLERS).find(([k]) => fold(k) === fold(n)) || [])[1];
 const gslug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const fmtM = (n) => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmtM = (n) => n.toLocaleString(I18N.lang === "en" ? "en-US" : "pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 // dono da perk (nome nos dados) → personagem do elenco
 const OWNER_ALIAS = { "Troupe": "Aestri Yazar & Baermar Uraz" };
 function perksOfChar(name) {
@@ -444,51 +449,51 @@ function gGroups(groups) {
 }
 function gBanner() {
   let amin = 0, amax = 0;
-  const cards = G.BP.steps.map((s, i) => {
+  const cards = GL.BP.steps.map((s, i) => {
     amin += s.min; amax += s.max;
-    const step = i === 0 ? "do zero (nível 1) até o P1" : `do ${G.BP.steps[i - 1].p} para o ${s.p}`;
+    const step = i === 0 ? gt("Etapa do zero (nível 1) até o P1", "Step from zero (level 1) to P1") : gt(`Só a etapa do ${GL.BP.steps[i - 1].p} para o ${s.p}`, `Step from ${GL.BP.steps[i - 1].p} to ${s.p} only`);
     return `<div class="g-pcard"><div class="g-plv"><img src="${UIC("prestige")}" alt="">${s.p}</div>
-      <div class="g-pcost"><img src="${UIC("bloodpoints")}" alt="Bloodpoints">${fmtM(amin)} a ${fmtM(amax)} mi</div>
-      <div class="g-pacc">total desde o zero</div>
-      <div class="g-pstep">${i === 0 ? "Etapa" : "Só a etapa"} ${step}: <b>${fmtM(s.min)} a ${fmtM(s.max)} mi</b></div>
+      <div class="g-pcost"><img src="${UIC("bloodpoints")}" alt="Bloodpoints">${fmtM(amin)} ${gt("a", "to")} ${fmtM(amax)} ${gt("mi", "M")}</div>
+      <div class="g-pacc">${gt("total desde o zero", "total from zero")}</div>
+      <div class="g-pstep">${step}: <b>${fmtM(s.min)} ${gt("a", "to")} ${fmtM(s.max)} ${gt("mi", "M")}</b></div>
       <p>${esc(s.unlock)}</p></div>`;
   }).join("");
-  const tmin = G.BP.steps.reduce((a, s) => a + s.min, 0), tmax = G.BP.steps.reduce((a, s) => a + s.max, 0);
+  const tmin = GL.BP.steps.reduce((a, s) => a + s.min, 0), tmax = GL.BP.steps.reduce((a, s) => a + s.max, 0);
   return `<section class="g-bp">
-    <div class="g-bph"><img class="g-bpic" src="${UIC("bloodpoints")}" alt=""><div><h2>Bloodpoints para chegar a P3</h2>
-      <p>Do zero ao P3: <b>${fmtM(tmin)} a ${fmtM(tmax)} milhões</b> de Bloodpoints por personagem (Killer ou Survivor). O nó de prestígio custa ${G.BP.node.toLocaleString("pt-BR")} e a carteira trava em ${G.BP.cap.toLocaleString("pt-BR")}.</p></div></div>
+    <div class="g-bph"><img class="g-bpic" src="${UIC("bloodpoints")}" alt=""><div><h2>${gt("Bloodpoints para chegar a P3", "Bloodpoints to reach P3")}</h2>
+      <p>${gt(`Do zero ao P3: <b>${fmtM(tmin)} a ${fmtM(tmax)} milhões</b> de Bloodpoints por personagem (Killer ou Survivor). O nó de prestígio custa ${GL.BP.node.toLocaleString("pt-BR")} e a carteira trava em ${GL.BP.cap.toLocaleString("pt-BR")}.`, `From zero to P3: <b>${fmtM(tmin)} to ${fmtM(tmax)} million</b> Bloodpoints per character (Killer or Survivor). The prestige node costs ${GL.BP.node.toLocaleString("en-US")} and the wallet caps at ${GL.BP.cap.toLocaleString("en-US")}.`)}</p></div></div>
     <div class="g-pcards">${cards}</div></section>`;
 }
 function gMap(m) {
   const fb = "img/ui/killershack.webp";
   return `<article class="g-map" id="map-${gslug(m.n)}"><img class="g-mapimg" src="img/maps/${gslug(m.n)}.webp" alt="" loading="lazy" data-fb="${fb}">
-    <div><h4>${esc(m.n)}</h4>${m.d.map((x) => { const k = x.startsWith("K:"); return `<p><span class="g-who ${k ? "k" : "s"}">${k ? "Killer" : "Survivor"}</span>${esc(x.replace(/^[SK]:\s*/, ""))}</p>`; }).join("")}</div></article>`;
+    <div><h4>${esc(m.n)}</h4>${m.d.map((x) => { const k = x.startsWith("K:"); return `<p><span class="g-who ${k ? "k" : "s"}">${k ? "Killer" : "Survivor"}</span>${esc(x.replace(/^[SK]:\s*/, "").replace(/^./, (c) => c.toUpperCase()))}</p>`; }).join("")}</div></article>`;
 }
 function gBody() {
   const t = ui.gtab;
-  if (t === "bp") return `<div class="g-notes">${G.BP.notes.map((n) => `<p>${esc(n)}</p>`).join("")}</div>
-    <section class="g-sec"><h3><img src="${UIC("bp")}" alt="">Como chegar ao P3 mais rápido</h3><div class="g-tips">${G.BP_TIPS.map(gTip).join("")}</div></section>`;
-  if (t === "surv") return gGroups(G.SURVIVOR);
-  if (t === "kill") return gGroups(G.KILLER);
-  if (t === "numbers") return `<section class="g-sec"><div class="g-tips">${G.NUMBERS.map(gTip).join("")}</div></section>`;
-  if (t === "effects") return `<section class="g-sec"><div class="g-tips">${G.EFFECTS.map((e) => `<div class="g-tip g-eff"><img src="${UIC(e.k)}" alt=""><div><b>${esc(e.t)}</b><p>${esc(e.d)}</p></div></div>`).join("")}</div></section>`;
-  if (t === "recent") return `<section class="g-sec"><div class="g-tips">${G.RECENT.map((r) => `<div class="g-tip"><b>${esc(r.v.includes("/") ? r.v : "Patch " + r.v)}</b><p>${esc(r.t)}</p></div>`).join("")}</div></section>`;
-  if (t === "sources") return `<section class="g-sec"><p class="g-lead">Conferido em ${G.GUIDE_DATE} nas fontes oficiais abaixo. Os textos das dicas são próprios; nomes, valores e mudanças vêm delas.</p><div class="g-tips">${G.SOURCES.map((s) => `<div class="g-tip"><b>${esc(s.n)}</b><p class="mono">${esc(s.u)}</p></div>`).join("")}</div></section>`;
-  if (t === "maps") return `<section class="g-sec"><h3><img src="${UIC("entity")}" alt="">Regras que valem para vários mapas</h3><div class="g-tips">${G.MAPS_GENERAL.map(gTip).join("")}</div></section>`
-    + G.MAPS.map((r) => `<section class="g-sec"><h3 class="g-realm">${esc(r.realm)}</h3><div class="g-maps">${r.maps.map(gMap).join("")}</div></section>`).join("");
+  if (t === "bp") return `<div class="g-notes">${GL.BP.notes.map((n) => `<p>${esc(n)}</p>`).join("")}</div>
+    <section class="g-sec"><h3><img src="${UIC("bp")}" alt="">${gt("Como chegar ao P3 mais rápido", "How to reach P3 faster")}</h3><div class="g-tips">${GL.BP_TIPS.map(gTip).join("")}</div></section>`;
+  if (t === "surv") return gGroups(GL.SURVIVOR);
+  if (t === "kill") return gGroups(GL.KILLER);
+  if (t === "numbers") return `<section class="g-sec"><div class="g-tips">${GL.NUMBERS.map(gTip).join("")}</div></section>`;
+  if (t === "effects") return `<section class="g-sec"><div class="g-tips">${GL.EFFECTS.map((e) => `<div class="g-tip g-eff"><img src="${UIC(e.k)}" alt=""><div><b>${esc(e.t)}</b><p>${esc(e.d)}</p></div></div>`).join("")}</div></section>`;
+  if (t === "recent") return `<section class="g-sec"><div class="g-tips">${GL.RECENT.map((r) => `<div class="g-tip"><b>${esc(r.v.includes("/") ? r.v : "Patch " + r.v)}</b><p>${esc(r.t)}</p></div>`).join("")}</div></section>`;
+  if (t === "sources") return `<section class="g-sec"><p class="g-lead">${gt(`Conferido em ${GL.GUIDE_DATE} nas fontes oficiais abaixo. Os textos das dicas são próprios; nomes, valores e mudanças vêm delas.`, `Checked on ${GL.GUIDE_DATE} against the official sources below. The tip texts are our own; names, values and changes come from them.`)}</p><div class="g-tips">${GL.SOURCES.map((s) => `<div class="g-tip"><b>${esc(s.n)}</b><p class="mono">${esc(s.u)}</p></div>`).join("")}</div></section>`;
+  if (t === "maps") return `<section class="g-sec"><h3><img src="${UIC("entity")}" alt="">${gt("Regras que valem para vários mapas", "Rules that apply to many maps")}</h3><div class="g-tips">${GL.MAPS_GENERAL.map(gTip).join("")}</div></section>`
+    + GL.MAPS.map((r) => `<section class="g-sec"><h3 class="g-realm">${esc(r.realm)}</h3><div class="g-maps">${r.maps.map(gMap).join("")}</div></section>`).join("");
   if (t === "killers") return `<section class="g-sec"><div class="g-chars">${DBD.killers.map((k) => {
     const g = gKiller(k.name) || { with: [], vs: [] };
     const perks = DBD.perks.filter((p) => p.owner === k.name);
-    const out = G.DELISTED[k.name];
+    const out = GL.DELISTED[k.name];
     return `<article class="g-char ${out ? "out" : ""}" id="k-${gslug(k.name)}"><header><img src="${esc(k.img)}" alt="" loading="lazy"><div><h4>${esc(kdn(k))}</h4><span class="faint">${esc(k.power || "")}</span>${out ? `<span class="g-out">${esc(out)}</span>` : ""}</div></header>
-      <div class="g-cols"><div><h5>Jogando com</h5><ul>${g.with.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
-      <div><h5>Jogando contra</h5><ul>${g.vs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
-      ${perks.length ? `<div class="g-p3"><span>P3 libera para todos os killers:</span>${gPerkChips(perks)}</div>` : ""}</article>`;
+      <div class="g-cols"><div><h5>${gt("Jogando com", "Playing as")}</h5><ul>${g.with.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div><h5>${gt("Jogando contra", "Playing against")}</h5><ul>${g.vs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
+      ${perks.length ? `<div class="g-p3"><span>${gt("P3 libera para todos os killers:", "P3 unlocks for every killer:")}</span>${gPerkChips(perks)}</div>` : ""}</article>`;
   }).join("")}</div></section>`;
-  if (t === "survivors") return `<section class="g-sec"><p class="g-lead">Todos os survivors têm o mesmo tamanho, velocidade e sons de corrida; a diferença real está nas 3 perks únicas, que o P3 libera no Tier III para todos os outros survivors.</p><div class="g-svs">${ROSTER.survivors.map((c) => {
+  if (t === "survivors") return `<section class="g-sec"><p class="g-lead">${gt("Todos os survivors têm o mesmo tamanho, velocidade e sons de corrida; a diferença real está nas 3 perks únicas, que o P3 libera no Tier III para todos os outros survivors.", "All survivors have the same size, speed and running sounds; the real difference is their 3 unique perks, which P3 unlocks at Tier III for every other survivor.")}</p><div class="g-svs">${ROSTER.survivors.map((c) => {
     const perks = perksOfChar(c.name);
-    const out = G.DELISTED[c.name];
-    return `<article class="g-sv ${out ? "out" : ""}"><img src="${esc(c.img)}" alt="" loading="lazy"><div><h4>${esc(c.name)}</h4>${out ? `<span class="g-out">${esc(out)}</span>` : ""}${perks.length ? gPerkChips(perks) : `<span class="faint">Perks ainda não estão nos dados.</span>`}</div></article>`;
+    const out = GL.DELISTED[c.name];
+    return `<article class="g-sv ${out ? "out" : ""}"><img src="${esc(c.img)}" alt="" loading="lazy"><div><h4>${esc(c.name)}</h4>${out ? `<span class="g-out">${esc(out)}</span>` : ""}${perks.length ? gPerkChips(perks) : `<span class="faint">${gt("Perks ainda não estão nos dados.", "Perks are not in the data yet.")}</span>`}</div></article>`;
   }).join("")}</div></section>`;
   return "";
 }
@@ -496,20 +501,21 @@ function gBody() {
 function gSearch(q) {
   const f = fold(q), hit = (s) => fold(s).includes(f), out = [];
   const add = (tab, title, text) => out.push({ tab, title, text });
-  for (const tp of G.BP_TIPS) if (hit(tp.t + " " + tp.d)) add("bp", tp.t, tp.d);
-  for (const [tab, groups] of [["surv", G.SURVIVOR], ["kill", G.KILLER]]) for (const g of groups) for (const tp of g.tips) if (hit(tp.t + " " + tp.d + " " + g.g)) add(tab, tp.t, tp.d);
-  for (const tp of G.NUMBERS) if (hit(tp.t + " " + tp.d)) add("numbers", tp.t, tp.d);
-  for (const e of G.EFFECTS) if (hit(e.t + " " + e.d)) add("effects", e.t, e.d);
-  for (const tp of G.MAPS_GENERAL) if (hit(tp.t + " " + tp.d)) add("maps", tp.t, tp.d);
-  for (const r of G.MAPS) for (const m of r.maps) if (hit(r.realm + " " + m.n + " " + m.d.join(" "))) add("maps", m.n + " (" + r.realm + ")", m.d.join(" ").replace(/\b[SK]:\s*/g, ""));
-  for (const k of DBD.killers) { const g = gKiller(k.name); if (g && hit(k.name + " " + kdn(k) + " " + (k.power || "") + " " + g.with.join(" ") + " " + g.vs.join(" "))) add("killers", kdn(k), "Com: " + g.with.join(" ") + " Contra: " + g.vs.join(" ")); }
-  for (const c of ROSTER.survivors) { const ps = perksOfChar(c.name); if (hit(c.name + " " + ps.map((p) => p.name + " " + dn(p)).join(" "))) add("survivors", c.name, "P3 libera: " + ps.map(dn).join(", ")); }
-  for (const r of G.RECENT) if (hit(r.v + " " + r.t)) add("recent", r.v.includes("/") ? r.v : "Patch " + r.v, r.t);
-  const name = Object.fromEntries(G_TABS.map(([k, , l]) => [k, l]));
-  return out.length ? `<section class="g-sec"><p class="g-lead">${out.length} resultado(s) para “${esc(q)}”.</p><div class="g-tips">${out.map((r) => `<div class="g-tip"><button class="g-tag" data-gjump="${r.tab}">${esc(name[r.tab])}</button><b>${esc(r.title)}</b><p>${esc(r.text)}</p></div>`).join("")}</div></section>`
-    : `<section class="g-sec"><p class="g-lead">Nada encontrado para “${esc(q)}”.</p></section>`;
+  for (const tp of GL.BP_TIPS) if (hit(tp.t + " " + tp.d)) add("bp", tp.t, tp.d);
+  for (const [tab, groups] of [["surv", GL.SURVIVOR], ["kill", GL.KILLER]]) for (const g of groups) for (const tp of g.tips) if (hit(tp.t + " " + tp.d + " " + g.g)) add(tab, tp.t, tp.d);
+  for (const tp of GL.NUMBERS) if (hit(tp.t + " " + tp.d)) add("numbers", tp.t, tp.d);
+  for (const e of GL.EFFECTS) if (hit(e.t + " " + e.d)) add("effects", e.t, e.d);
+  for (const tp of GL.MAPS_GENERAL) if (hit(tp.t + " " + tp.d)) add("maps", tp.t, tp.d);
+  for (const r of GL.MAPS) for (const m of r.maps) if (hit(r.realm + " " + m.n + " " + m.d.join(" "))) add("maps", m.n + " (" + r.realm + ")", m.d.join(" ").replace(/\b[SK]:\s*/g, ""));
+  for (const k of DBD.killers) { const g = gKiller(k.name); if (g && hit(k.name + " " + kdn(k) + " " + (k.power || "") + " " + g.with.join(" ") + " " + g.vs.join(" "))) add("killers", kdn(k), gt("Com: ", "As: ") + g.with.join(" ") + gt(" Contra: ", " Against: ") + g.vs.join(" ")); }
+  for (const c of ROSTER.survivors) { const ps = perksOfChar(c.name); if (hit(c.name + " " + ps.map((p) => p.name + " " + dn(p)).join(" "))) add("survivors", c.name, gt("P3 libera: ", "P3 unlocks: ") + ps.map(dn).join(", ")); }
+  for (const r of GL.RECENT) if (hit(r.v + " " + r.t)) add("recent", r.v.includes("/") ? r.v : "Patch " + r.v, r.t);
+  const name = Object.fromEntries(G_TABS.map(([k, , l, le]) => [k, gt(l, le)]));
+  return out.length ? `<section class="g-sec"><p class="g-lead">${gt(`${out.length} resultado(s) para “${esc(q)}”.`, `${out.length} result(s) for “${esc(q)}”.`)}</p><div class="g-tips">${out.map((r) => `<div class="g-tip"><button class="g-tag" data-gjump="${r.tab}">${esc(name[r.tab])}</button><b>${esc(r.title)}</b><p>${esc(r.text)}</p></div>`).join("")}</div></section>`
+    : `<section class="g-sec"><p class="g-lead">${gt(`Nada encontrado para “${esc(q)}”.`, `Nothing found for “${esc(q)}”.`)}</p></section>`;
 }
 function renderInfoBody() {
+  GL = I18N.lang === "en" ? G_EN : G;
   const b = $("#gbody");
   if (!b) return;
   b.innerHTML = ui.gq.trim() ? gSearch(ui.gq.trim()) : gBody();
@@ -517,13 +523,14 @@ function renderInfoBody() {
   document.querySelectorAll(".g-tab").forEach((x) => x.classList.toggle("on", !ui.gq.trim() && x.dataset.gtab === ui.gtab));
 }
 function renderInfo() {
+  GL = I18N.lang === "en" ? G_EN : G;
   $("#stage").innerHTML = `<div class="home guide fade no-tr"><div class="home-in">
-    <h1><img class="h1-ic" src="${UIC("bloodpoints")}" alt="">Informações Gerais${helpBtn("info")}</h1>
-    <p class="lead">Dicas práticas de quem joga muito, sem repetir as dicas da tela de carregamento. Conferidas nas fontes oficiais em ${G.GUIDE_DATE}.</p>
+    <h1><img class="h1-ic" src="${UIC("bloodpoints")}" alt="">${gt("Informações Gerais", "General Info")}${helpBtn("info")}</h1>
+    <p class="lead">${gt(`Dicas práticas de quem joga muito, sem repetir as dicas da tela de carregamento. Conferidas nas fontes oficiais em ${GL.GUIDE_DATE}.`, `Practical tips from players who play a lot, without repeating the loading screen tips. Checked against the official sources on ${GL.GUIDE_DATE}.`)}</p>
     ${gBanner()}
-    <div class="g-bar"><div class="g-tabs" role="tablist">${G_TABS.map(([k, ic, l]) => `<button class="g-tab" data-gtab="${k}" role="tab"><img src="${UIC(ic)}" alt="">${l}</button>`).join("")}</div>
+    <div class="g-bar"><div class="g-tabs" role="tablist">${G_TABS.map(([k, ic, l, le]) => `<button class="g-tab" data-gtab="${k}" role="tab"><img src="${UIC(ic)}" alt="">${gt(l, le)}</button>`).join("")}</div>
       <div class="search g-search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-        <input class="field" id="gsearch" placeholder="Buscar dica, mapa, killer, perk…" value="${esc(ui.gq)}" spellcheck="false"></div></div>
+        <input class="field" id="gsearch" placeholder="${gt("Buscar dica, mapa, killer, perk…", "Search tip, map, killer, perk…")}" value="${esc(ui.gq)}" spellcheck="false"></div></div>
     <div id="gbody"></div>
   </div></div>`;
   renderInfoBody();

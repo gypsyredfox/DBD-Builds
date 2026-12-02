@@ -92,6 +92,72 @@ async fn fetch_image(url: String) -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Arte dos mapas, baixada na primeira vez e guardada em <dados do app>/mapas (funciona sem internet depois):
+/// "samoel" = arte isométrica do SamoelColt (cópia no repositório open source dbd-map-overlay);
+/// "xtakker" = a mesma arte com a numeração 1 a 9 do xTakker (dbdtakker.com). Nada disso vai dentro do EXE.
+const MAP_ART: &str = "https://raw.githubusercontent.com/LucaFontanot/dbd-map-overlay/master/maps/SamoelColt/";
+const MAP_NUM: &str = "https://dbdtakker.com/art/Numeraciones%20DBD/";
+
+fn img_mime(b: &[u8]) -> Option<&'static str> {
+    if b.len() > 8 && b[0] == 0xFF && b[1] == 0xD8 {
+        Some("image/jpeg")
+    } else if b.len() > 8 && &b[..8] == b"\x89PNG\r\n\x1a\n" {
+        Some("image/png")
+    } else {
+        None
+    }
+}
+
+#[tauri::command]
+async fn map_art(app: tauri::AppHandle, fonte: Option<String>, path: String) -> Result<String, String> {
+    use base64::Engine;
+    let fonte = fonte.unwrap_or_else(|| "samoel".into());
+    let base = match fonte.as_str() {
+        "samoel" => MAP_ART,
+        "xtakker" => MAP_NUM,
+        _ => return Err("fonte inválida".into()),
+    };
+    if path.contains("..") || path.starts_with('/') || !(path.ends_with(".jpg") || path.ends_with(".png")) {
+        return Err("caminho inválido".into());
+    }
+    let dir = data_file(&app)?.parent().ok_or("sem pasta")?.join("mapas");
+    let safe: String = path.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+    let file = dir.join(if fonte == "samoel" { safe } else { format!("{fonte}_{safe}") });
+    if let Ok(b) = std::fs::read(&file) {
+        if let Some(m) = img_mime(&b) {
+            return Ok(format!("data:{m};base64,{}", base64::engine::general_purpose::STANDARD.encode(b)));
+        }
+    }
+    let url = format!("{base}{}", path.split('/').map(urlencode).collect::<Vec<_>>().join("/"));
+    let buf = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        use std::io::Read;
+        let r = agent().get(&url).call().map_err(|e| e.to_string())?;
+        let mut buf = Vec::new();
+        r.into_reader().take(12 * 1024 * 1024).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        if img_mime(&buf).is_none() {
+            return Err("não é imagem".into());
+        }
+        Ok(buf)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(&file, &buf);
+    Ok(format!("data:{};base64,{}", img_mime(&buf).unwrap_or("image/png"), base64::engine::general_purpose::STANDARD.encode(buf)))
+}
+
+fn urlencode(s: &str) -> String {
+    let mut o = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            o.push(b as char);
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}
+
 fn extra_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(data_file(app)?.with_file_name("dados-extra.json"))
 }
@@ -644,7 +710,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_data, save_data, data_location, open_url, fetch_text, fetch_image, load_extra, save_extra, save_backup, reveal_backup, save_png, save_png_as, image_folder, reset_image_folder, save_profile_as, auto_backup, open_mini, update_mini, mini_data, mini_open, set_zoom, set_hotkey, app_update_check, app_update_install, app_version])
+        .invoke_handler(tauri::generate_handler![load_data, save_data, data_location, open_url, fetch_text, fetch_image, map_art, load_extra, save_extra, save_backup, reveal_backup, save_png, save_png_as, image_folder, reset_image_folder, save_profile_as, auto_backup, open_mini, update_mini, mini_data, mini_open, set_zoom, set_hotkey, app_update_check, app_update_install, app_version])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o DBD Builds");
 }

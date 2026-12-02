@@ -537,7 +537,7 @@ export const HELP = {
       + L([
         "<b>Aba Bloodpoints e P3</b>: quantos Bloodpoints custam P1, P2 e P3 de um personagem, o acumulado desde o zero e o que cada prestígio libera. Nas outras abas, a faixa do topo mostra números úteis daquela aba.",
         "<b>Abas</b>: Bloodpoints e P3, dicas de Survivor e de Killer, todos os mapas com a imagem oficial, cada Killer, cada Survivor, efeitos de status, números úteis, mudanças recentes e fontes.",
-        "<b>Clique em um mapa</b>: abre uma janela com o contorno oficial do mapa dividido numa grade de 1 a 9 (1 = canto de cima à esquerda, 5 = centro, 9 = canto de baixo à direita), os marcos do mapa e o que cada um costuma ter (gerador, pallets, janelas, porão, armários) e dicas para Survivor e Killer.",
+        "<b>Clique em um mapa</b>: abre uma janela com a arte isométrica do mapa e a numeração de 1 a 9 da comunidade (7-8-9 em cima, 1-2-3 embaixo, Shack embaixo), as variantes e andares quando houver, o contorno oficial, os marcos do mapa e o que cada um costuma ter (gerador, pallets, janelas, porão, armários) e dicas para Survivor e Killer.",
         "<b>Clique em um Killer ou Survivor</b>: abre a ficha completa: preço oficial na loja (Auric Cells ou Iridescent Shards, ou \"Grátis\" para o jogo base), poder com o texto oficial, velocidade, raio de terror, dicas para jogar com e contra e as perks próprias com o texto oficial. Quem saiu da loja aparece marcado como <b>Fora da loja</b>.",
         "<b>Efeitos de status</b>: cada efeito ruim traz, em vermelho, <b>Como remover</b>.",
         "Para fechar a janela: botão <b>Fechar</b> no canto, clique fora dela ou <b>Esc</b>.",
@@ -548,12 +548,35 @@ export const HELP = {
       + L([
         "<b>Bloodpoints and P3 tab</b>: how many Bloodpoints P1, P2 and P3 cost for one character, the running total from zero and what each prestige unlocks. On the other tabs, the top strip shows useful numbers for that tab.",
         "<b>Tabs</b>: Bloodpoints and P3, Survivor and Killer tips, every map with its official image, each Killer, each Survivor, status effects, useful numbers, recent changes and sources.",
-        "<b>Click a map</b>: opens a window with the map's official outline split into a 1 to 9 grid (1 = top left corner, 5 = centre, 9 = bottom right corner), the map's landmarks and what each one usually holds (generator, pallets, windows, basement, lockers) and tips for Survivor and Killer.",
+        "<b>Click a map</b>: opens a window with the map's isometric art and the community's 1 to 9 callouts (7-8-9 at the top, 1-2-3 at the bottom, Shack at the bottom), its variants and floors when there are any, the official outline, the map's landmarks and what each one usually holds (generator, pallets, windows, basement, lockers) and tips for Survivor and Killer.",
         "<b>Click a Killer or Survivor</b>: opens the full sheet: official store price (Auric Cells or Iridescent Shards, or \"Free\" for the base game), power with the official text, speed, terror radius, tips for playing as and against and their own perks with the official text. Anyone removed from the store is marked <b>Delisted</b>.",
         "<b>Status effects</b>: every harmful effect shows, in red, <b>How to remove</b>.",
         "To close the window: the <b>Close</b> button in the corner, a click outside it or <b>Esc</b>.",
         "<b>Search</b>: looks through every tab at once (map, killer, perk or topic). Click the result's label to open its tab.",
         "<b>Esc</b> or the Home button take you back.",
+      ]),
+    ],
+  },
+  mapnum: {
+    t: ["Mapa e numeração 1-9", "Map and 1-9 callouts"],
+    b: [
+      P("A numeração que times de Survivors usam para dizer onde estão, sobre a arte isométrica do mapa.")
+      + L([
+        "<b>Como ler</b>: igual ao teclado numérico. 7-8-9 é a parte de cima, 4-5-6 o meio e 1-2-3 a parte de baixo. As áreas seguem o formato do mapa, então algumas são maiores que outras.",
+        "<b>Shack embaixo</b>: o Shack fica em 1, 2 ou 3 e o prédio principal em cima ou no centro. É o padrão do xTakker, do Hens e dos guias da Steam, usado em todos os mapas aqui.",
+        "<b>Variantes e andares</b>: quando o mapa tem mais de uma versão ou dois andares, os botões acima da arte trocam a imagem.",
+        "<b>Créditos</b>: arte do SamoelColt e numeração do xTakker (dbdtakker.com). Trickster's Delusion e Hartshorne Mall ainda não têm arte deles: as artes desses dois foram feitas para o programa no mesmo estilo.",
+        "<b>Sem internet</b>: a arte é baixada na primeira vez que você abre o mapa e fica guardada. Sem internet e sem cópia guardada, o contorno oficial continua logo abaixo.",
+        "Mapas em que a comunidade ainda não publicou a numeração com o Shack embaixo mostram só a arte.",
+      ]),
+      P("The callouts Survivor teams use to say where they are, on top of the map's isometric art.")
+      + L([
+        "<b>How to read it</b>: like the numpad. 7-8-9 is the top, 4-5-6 the middle and 1-2-3 the bottom. The areas follow the map's shape, so some are bigger than others.",
+        "<b>Shack at the bottom</b>: the Shack sits in 1, 2 or 3 and the main building at the top or centre. It's the convention of xTakker, Hens and the Steam guides, used on every map here.",
+        "<b>Variants and floors</b>: when a map has more than one version or two floors, the buttons above the art switch the image.",
+        "<b>Credits</b>: art by SamoelColt and callouts by xTakker (dbdtakker.com). Trickster's Delusion and Hartshorne Mall don't have their art yet: those two were made for this app in the same style.",
+        "<b>Offline</b>: the art is downloaded the first time you open the map and kept. With no internet and no saved copy, the official outline is still just below.",
+        "Maps where the community hasn't published callouts with the Shack at the bottom yet show only the art.",
       ]),
     ],
   },

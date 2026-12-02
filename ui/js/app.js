@@ -12,6 +12,7 @@ import { KSUM, SSUM } from "./guide_chars.js";
 import WCHARS from "./chars.js";
 import MAPINFO from "./mapinfo.js";
 import OUTL from "./outlines.js";
+import MAPART from "./mapart.js";
 import { I18N, tr, translateDom, watch, missing, untranslated } from "./i18n.js";
 import { realEffect, warningsOf, TAGS, tagsOf, encodeBuild, decodeBuild, checkUpdate, mergeExtra, itemResource, pendingTranslations, parseTranslations, quickCheck } from "./extras.js";
 
@@ -494,7 +495,7 @@ function gStrip(t) {
   let s = "";
   if (t === "surv") s = gStat("generators", "90 s", gt("um gerador sozinho", "one generator alone")) + gStat("hook", "~60 s", gt("cada fase do gancho", "each hook stage")) + gStat("chase", "15/25/35 s", gt("sede de sangue do killer", "killer Bloodlust")) + gStat("unhook", "16 m", gt("zona anti-camping", "anti-camp zone")) + gStat("injured", "16 s", gt("cura completa sozinho", "full self-free heal")) + gStat("exit", "20 s", gt("abrir o portão", "open a gate"));
   else if (t === "kill") s = gStat("movement", gt("4,6 m/s", "4.6 m/s"), gt("velocidade da maioria", "most killers' speed")) + gStat("terror", "32 m", gt("terror radius padrão", "default terror radius")) + gStat("chase", "15/25/35 s", gt("níveis de sede de sangue", "Bloodlust tiers")) + gStat("hook", "3", gt("ganchos para matar", "hooks to kill")) + gStat("breakgen", gt("limite", "limit"), gt("de chutes por gerador", "of kicks per generator")) + gStat("endgame", "120 s", gt("colapso final", "Endgame Collapse"));
-  else if (t === "maps") s = gStat("entity", String(realms), gt("reinos em jogo", "realms in the game")) + gStat("generators", String(maps), gt("mapas em jogo", "maps in the game")) + gStat("killershack", "1-9", gt("grade de chamadas no contorno", "callout grid on the outline")) + gStat("info", gt("Clique", "Click"), gt("num mapa para ver tudo", "a map to see everything"));
+  else if (t === "maps") s = gStat("entity", String(realms), gt("reinos em jogo", "realms in the game")) + gStat("generators", String(maps), gt("mapas em jogo", "maps in the game")) + gStat("killershack", "1-9", gt("numeração da comunidade na arte", "community callouts on the art")) + gStat("info", gt("Clique", "Click"), gt("num mapa para ver tudo", "a map to see everything"));
   else if (t === "killers") s = gStat("killer", String(ks.length), gt("killers no jogo", "killers in the game")) + gStat("movement", String(sp("115")), "115% · 4,6 m/s".replace(",", gt(",", "."))) + gStat("movement", String(sp("110")), "110% · 4,4 m/s".replace(",", gt(",", "."))) + gStat("movement", String(ks.length - sp("115") - sp("110")), gt("outras velocidades", "other speeds")) + gStat("auric", String(outK), gt("fora da loja", "delisted")) + gStat("info", gt("Clique", "Click"), gt("num killer para ver tudo", "a killer to see everything"));
   else if (t === "survivors") { const free = ss.filter((c) => { const x = WCHARS.S[c.name]; return !x || (!x.ac && !x.shards); }).length - outS; s = gStat("survivor", String(ss.length), gt("survivors no jogo", "survivors in the game")) + gStat("survivor", String(free), gt("grátis no jogo base", "free in the base game")) + gStat("shards", String(ss.filter((c) => (WCHARS.S[c.name] || {}).shards).length), gt("compráveis com Shards", "buyable with Shards")) + gStat("auric", String(ss.filter((c) => { const x = WCHARS.S[c.name] || {}; return x.ac && !x.shards; }).length), gt("só com Auric Cells (licenciados)", "Auric Cells only (licensed)")) + gStat("info", gt("Clique", "Click"), gt("num survivor para ver tudo", "a survivor to see everything")); }
   else if (t === "effects") s = gStat("statuslist", String(GL.EFFECTS.length), gt("efeitos explicados", "effects explained")) + gStat("dying", String(GL.EFFECTS.filter((e) => e.fix).length), gt("negativos com “como remover”", "negatives with “how to remove”")) + gStat("se-buffPerk", String(GL.EFFECTS.length - GL.EFFECTS.filter((e) => e.fix).length), gt("positivos ou do killer", "positive or killer-side"));
@@ -549,9 +550,14 @@ function gMapPop(name) {
   for (const r of GL.MAPS) for (const x of r.maps) if (x.n === name) { realm = r.realm; m = x; }
   if (!m) return;
   const inf = gMapInfo(name), lm = inf.lm || [], ol = OUTL[name] || [];
-  const grid = (src, cap) => `<figure class="gp-ol"><div class="gp-olbox"><img src="img/maps/${esc(src)}" alt=""><div class="gp-grid">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `<span>${i}</span>`).join("")}</div></div>${cap ? `<figcaption>${esc(cap)}</figcaption>` : ""}</figure>`;
+  const grid = (src, cap) => `<figure class="gp-ol"><div class="gp-olbox"><img src="img/maps/${esc(src)}" alt=""></div>${cap ? `<figcaption>${esc(cap)}</figcaption>` : ""}</figure>`;
   const outl = ol.length ? grid(ol[0], ol[1] ? gt("Andar de baixo", "Lower floor") : "") + (ol[1] ? grid(ol[1], gt("Andar de cima", "Upper floor")) : "")
-    : `<p class="g-lead">${gt("A wiki oficial ainda não publicou o contorno deste mapa. Use a grade 1-9 imaginando o mapa visto de cima, com o norte no topo.", "The official wiki hasn't published this map's outline yet. Use the 1-9 grid imagining the map from above, north at the top.")}</p>`;
+    : `<p class="g-lead">${gt("A wiki oficial ainda não publicou o contorno deste mapa.", "The official wiki hasn't published this map's outline yet.")}</p>`;
+  const arts = MAPART[name] || [];
+  const artSec = arts.length ? `<section class="gp-art"><h3><img src="${UIC("killershack")}" alt="">${gt("Mapa e numeração 1-9", "Map and 1-9 callouts")}${helpBtn("mapnum")}</h3>
+      ${arts.length > 1 ? `<div class="gp-arttabs">${arts.map((a, i) => `<button class="g-tab${i ? "" : " on"}" data-gart="${i}">${esc(a.c ? gt(...a.c) : `${i + 1}`)}</button>`).join("")}</div>` : ""}
+      <figure class="gp-artfig"><div class="gp-artbox"><span class="gp-load">${gt("Carregando a arte…", "Loading the art…")}</span><img alt="" hidden></div><figcaption class="gp-credit"></figcaption></figure>
+      <p class="gp-note">${gt("Numeração da comunidade no padrão do teclado numérico: 7-8-9 em cima, 4-5-6 no meio, 1-2-3 embaixo. O Shack fica embaixo (1-2-3) e o prédio principal em cima ou no centro. Ex.: “killer no 7”, “gerador do 3 em 80%”.", "Community callouts in numpad style: 7-8-9 at the top, 4-5-6 in the middle, 1-2-3 at the bottom. The Shack sits at the bottom (1-2-3) and the main building at the top or centre. E.g. “killer at 7”, “gen at 3 is 80%”.")}</p></section>` : "";
   const tips = m.d.map((x) => { const k = x.startsWith("K:"); return `<p><span class="g-who ${k ? "k" : "s"}">${k ? "Killer" : "Survivor"}</span>${esc(x.replace(/^[SK]:\s*/, "").replace(/^./, (c) => c.toUpperCase()))}</p>`; }).join("");
   const lms = lm.length ? lm.map((l) => `<div class="gp-lm"><h5>${esc(l.name)}${l.f.main ? `<span class="g-mini main">${gt("marco principal", "main landmark")}</span>` : ""}</h5><div class="gp-facts">${gFacts(l.f)}</div></div>`).join("")
     : `<p class="g-lead">${gt("A página oficial deste mapa não detalha os marcos.", "The official page of this map doesn't detail its landmarks.")}</p>`;
@@ -560,14 +566,45 @@ function gMapPop(name) {
       <span class="gp-kicker">${esc(realm)}</span><h2>${esc(name)}</h2>
       <div class="g-mchips">${inf.sqt ? `<span class="g-mini">${inf.sqt} sqT</span>` : ""}${lm.length ? `<span class="g-mini">${lm.length} ${gt(lm.length === 1 ? "marco" : "marcos", lm.length === 1 ? "landmark" : "landmarks")}</span>` : ""}${inf.shack ? `<span class="g-mini">Killer Shack</span>` : ""}${ol[1] ? `<span class="g-mini">${gt("2 andares", "2 floors")}</span>` : ""}</div>
       <div class="gp-tips">${tips}</div></div></header>
+    ${artSec}
     <div class="gp-cols">
-      <section><h3><img src="${UIC("entity")}" alt="">${gt("Contorno oficial e grade 1-9", "Official outline and 1-9 grid")}</h3><div class="gp-ols">${outl}</div>
-        <p class="gp-note">${gt("Chamadas como os jogadores mais experientes: divida o mapa em 9 áreas, contando da esquerda para a direita e de cima para baixo (1 no canto de cima à esquerda, 5 no centro, 9 no canto de baixo à direita). Ex.: “killer no 7”, “gerador do 3 em 80%”. Combine com o time qual lado do contorno é o topo; o contorno já mostra o formato e as medidas oficiais.", "Call out like experienced players do: split the map into 9 areas, counting left to right and top to bottom (1 top-left, 5 centre, 9 bottom-right). E.g. “killer at 7”, “gen at 3 is 80%”. Agree with your team which side of the outline is the top; the outline already shows the official shape and size.")}</p></section>
+      <section><h3><img src="${UIC("entity")}" alt="">${gt("Contorno oficial", "Official outline")}</h3><div class="gp-ols">${outl}</div>
+        <p class="gp-note">${gt("Formato e medidas oficiais do mapa (wiki).", "The map's official shape and size (wiki).")}</p></section>
       <section><h3><img src="${UIC("generators")}" alt="">${gt("Pontos importantes: onde nasce cada coisa", "Key points: where things spawn")}</h3>${lms}
         <p class="gp-note">${gt("Fonte: páginas oficiais de cada mapa (wiki). “Pode” = depende do sorteio da partida.", "Source: each map's official page (wiki). “May” = depends on the trial's random layout.")}</p></section>
     </div>
     <section><h3><img src="${UIC("info")}" alt="">${gt("Regras deste tipo de mapa", "Rules for this kind of map")}</h3><div class="g-tips">${gMapGeneral(name).map(gTip).join("")}</div></section>
     ${ch ? `<section><h3><img src="${UIC("procedural")}" alt="">${gt("Mudanças oficiais no mapa", "Official changes to the map")}</h3><ul class="gp-ch">${ch}</ul></section>` : ""}`);
+  if (!arts.length) return;
+  const pop = document.querySelector(".gpop");
+  pop.querySelectorAll("[data-gart]").forEach((b) => b.addEventListener("click", () => {
+    pop.querySelectorAll("[data-gart]").forEach((x) => x.classList.toggle("on", x === b));
+    gArtLoad(pop, arts[+b.dataset.gart]);
+  }));
+  gArtLoad(pop, arts[0]);
+}
+const MAP_URL = { samoel: "https://raw.githubusercontent.com/LucaFontanot/dbd-map-overlay/master/maps/SamoelColt/", xtakker: "https://dbdtakker.com/art/Numeraciones%20DBD/" };
+const ART_CREDIT = {
+  xtakker: ["Arte: SamoelColt · Numeração 1-9: xTakker (dbdtakker.com). Baixada na primeira vez e guardada para usar sem internet.", "Art: SamoelColt · 1-9 callouts: xTakker (dbdtakker.com). Downloaded the first time and kept for offline use."],
+  samoel: ["Arte: SamoelColt. A comunidade ainda não publicou numeração 1-9 com o Shack embaixo para este mapa.", "Art: SamoelColt. The community hasn't published 1-9 callouts with the Shack at the bottom for this map yet."],
+  local: ["Arte feita para o DBD Builds no estilo do SamoelColt: marcos pela vista oficial e plantas da comunidade (Simy, Hens, C3_laTooth); numeração 1-9 com o Shack embaixo.", "Art made for DBD Builds in SamoelColt's style: landmarks from the official view and community plans (Simy, Hens, C3_laTooth); 1-9 callouts with the Shack at the bottom."],
+};
+let artSeq = 0;
+async function gArtLoad(pop, a) {
+  const box = pop.querySelector(".gp-artbox"), img = box.querySelector("img"), load = box.querySelector(".gp-load"), seq = ++artSeq;
+  img.hidden = true;
+  load.hidden = false;
+  load.textContent = gt("Carregando a arte…", "Loading the art…");
+  pop.querySelector(".gp-credit").textContent = gt(...ART_CREDIT[a.f]);
+  try {
+    const src = a.f === "local" ? a.p : invoke ? await invoke("map_art", { fonte: a.f, path: a.p }) : MAP_URL[a.f] + a.p.split("/").map(encodeURIComponent).join("/");
+    if (seq !== artSeq) return;
+    img.onload = () => { if (seq === artSeq) { img.hidden = false; load.hidden = true; } };
+    img.onerror = () => { if (seq === artSeq) load.textContent = gt("Não deu para abrir a arte. Confira a internet; o contorno oficial continua logo abaixo.", "Couldn't open the art. Check your internet; the official outline is just below."); };
+    img.src = src;
+  } catch {
+    if (seq === artSeq) load.textContent = gt("Sem internet e ainda sem cópia guardada desta arte. O contorno oficial continua logo abaixo.", "No internet and no saved copy of this art yet. The official outline is just below.");
+  }
 }
 
 /* killers e survivors: cartões e popups */

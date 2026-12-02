@@ -6,6 +6,7 @@ import KNOWN from "./known.js";
 import { HELP, helpBtn } from "./help.js";
 import { startTour } from "./tour.js";
 import ROSTER from "./roster.js";
+import * as G from "./guide.js";
 import { I18N, tr, translateDom, watch, missing, untranslated } from "./i18n.js";
 import { realEffect, warningsOf, TAGS, tagsOf, encodeBuild, decodeBuild, checkUpdate, mergeExtra, itemResource, pendingTranslations, parseTranslations, quickCheck } from "./extras.js";
 
@@ -207,7 +208,9 @@ const blank = (role) => ({
 });
 const ui = {
   role: null,        // "S" | "K"
-  view: "home",      // home | list | build (início | lista | build)
+  view: "home",      // home | list | build | info (início | lista | build | Informações Gerais)
+  gtab: "bp",        // aba da tela Informações Gerais
+  gq: "",            // busca da tela Informações Gerais
   draft: null,       // perfil em edição (cópia)
   savedJson: "",     // para detectar mudanças não salvas
   slot: null,        // chave do slot ativo
@@ -398,6 +401,132 @@ function renderHome() {
       <button class="role-card" data-role="K">${poster("killer")}<span class="rc-txt">
         <h2><img class="rc-ic" src="${UIC("killer")}" alt="">Killer</h2><span class="meta">${cK} ${cK === 1 ? "perfil salvo" : "perfis salvos"}</span><span class="go">Abrir<svg viewBox="0 0 10 16"><path d="m2 2 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg></span></span></button>
     </div></div></div>`;
+}
+/* ───────────── Informações Gerais ───────────── */
+const G_TABS = [
+  ["bp", "bloodpoints", "Bloodpoints e P3"],
+  ["surv", "survivor", "Dicas de Survivor"],
+  ["kill", "killer", "Dicas de Killer"],
+  ["maps", "entity", "Mapas"],
+  ["killers", "slash", "Cada Killer"],
+  ["survivors", "lvl-s", "Cada Survivor"],
+  ["effects", "statuslist", "Efeitos de status"],
+  ["numbers", "skillchecks", "Números úteis"],
+  ["recent", "procedural", "Mudanças recentes"],
+  ["sources", "info", "Fontes"],
+];
+const gKiller = (n) => G.KILLERS[n] || (Object.entries(G.KILLERS).find(([k]) => fold(k) === fold(n)) || [])[1];
+const gslug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const fmtM = (n) => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// dono da perk (nome nos dados) → personagem do elenco
+const OWNER_ALIAS = { "Troupe": "Aestri Yazar & Baermar Uraz" };
+function perksOfChar(name) {
+  if (OWNER_ALIAS[name]) return DBD.perks.filter((p) => p.owner === OWNER_ALIAS[name]);
+  const w = fold(name).split(/\s+/), first = w[0], last = w[w.length - 1];
+  return DBD.perks.filter((p) => {
+    if (!p.owner || killers.has(p.owner)) return false;
+    const o = fold(p.owner);
+    return o.split(/[\s"]+/).includes(last) && (o.includes(first) || (first === "ash" && o.includes("ashley")));
+  });
+}
+function openInfo() {
+  if (ui.view === "info") return;
+  ui.infoBack = ui.view === "home" ? "home" : ui.view;
+  ui.view = "info";
+  render();
+}
+function gPerkChips(list) {
+  return `<span class="g-perks">${list.map((p) => `<span class="g-perk" title="${esc(dn(p))}"><img src="${esc(p.img)}" alt="" loading="lazy">${esc(dn(p))}</span>`).join("")}</span>`;
+}
+function gTip(t) { return `<div class="g-tip"><b>${esc(t.t)}</b><p>${esc(t.d)}</p></div>`; }
+function gGroups(groups) {
+  return groups.map((g) => `<section class="g-sec"><h3><img src="${UIC(g.icon)}" alt="">${esc(g.g)}</h3><div class="g-tips">${g.tips.map(gTip).join("")}</div></section>`).join("");
+}
+function gBanner() {
+  let amin = 0, amax = 0;
+  const cards = G.BP.steps.map((s, i) => {
+    amin += s.min; amax += s.max;
+    const step = i === 0 ? "do zero (nível 1) até o P1" : `do ${G.BP.steps[i - 1].p} para o ${s.p}`;
+    return `<div class="g-pcard"><div class="g-plv"><img src="${UIC("prestige")}" alt="">${s.p}</div>
+      <div class="g-pcost"><img src="${UIC("bloodpoints")}" alt="Bloodpoints">${fmtM(amin)} a ${fmtM(amax)} mi</div>
+      <div class="g-pacc">total desde o zero</div>
+      <div class="g-pstep">${i === 0 ? "Etapa" : "Só a etapa"} ${step}: <b>${fmtM(s.min)} a ${fmtM(s.max)} mi</b></div>
+      <p>${esc(s.unlock)}</p></div>`;
+  }).join("");
+  const tmin = G.BP.steps.reduce((a, s) => a + s.min, 0), tmax = G.BP.steps.reduce((a, s) => a + s.max, 0);
+  return `<section class="g-bp">
+    <div class="g-bph"><img class="g-bpic" src="${UIC("bloodpoints")}" alt=""><div><h2>Bloodpoints para chegar a P3</h2>
+      <p>Do zero ao P3: <b>${fmtM(tmin)} a ${fmtM(tmax)} milhões</b> de Bloodpoints por personagem (Killer ou Survivor). O nó de prestígio custa ${G.BP.node.toLocaleString("pt-BR")} e a carteira trava em ${G.BP.cap.toLocaleString("pt-BR")}.</p></div></div>
+    <div class="g-pcards">${cards}</div></section>`;
+}
+function gMap(m) {
+  const fb = "img/ui/killershack.webp";
+  return `<article class="g-map" id="map-${gslug(m.n)}"><img class="g-mapimg" src="img/maps/${gslug(m.n)}.webp" alt="" loading="lazy" data-fb="${fb}">
+    <div><h4>${esc(m.n)}</h4>${m.d.map((x) => { const k = x.startsWith("K:"); return `<p><span class="g-who ${k ? "k" : "s"}">${k ? "Killer" : "Survivor"}</span>${esc(x.replace(/^[SK]:\s*/, ""))}</p>`; }).join("")}</div></article>`;
+}
+function gBody() {
+  const t = ui.gtab;
+  if (t === "bp") return `<div class="g-notes">${G.BP.notes.map((n) => `<p>${esc(n)}</p>`).join("")}</div>
+    <section class="g-sec"><h3><img src="${UIC("bp")}" alt="">Como chegar ao P3 mais rápido</h3><div class="g-tips">${G.BP_TIPS.map(gTip).join("")}</div></section>`;
+  if (t === "surv") return gGroups(G.SURVIVOR);
+  if (t === "kill") return gGroups(G.KILLER);
+  if (t === "numbers") return `<section class="g-sec"><div class="g-tips">${G.NUMBERS.map(gTip).join("")}</div></section>`;
+  if (t === "effects") return `<section class="g-sec"><div class="g-tips">${G.EFFECTS.map((e) => `<div class="g-tip g-eff"><img src="${UIC(e.k)}" alt=""><div><b>${esc(e.t)}</b><p>${esc(e.d)}</p></div></div>`).join("")}</div></section>`;
+  if (t === "recent") return `<section class="g-sec"><div class="g-tips">${G.RECENT.map((r) => `<div class="g-tip"><b>${esc(r.v.includes("/") ? r.v : "Patch " + r.v)}</b><p>${esc(r.t)}</p></div>`).join("")}</div></section>`;
+  if (t === "sources") return `<section class="g-sec"><p class="g-lead">Conferido em ${G.GUIDE_DATE} nas fontes oficiais abaixo. Os textos das dicas são próprios; nomes, valores e mudanças vêm delas.</p><div class="g-tips">${G.SOURCES.map((s) => `<div class="g-tip"><b>${esc(s.n)}</b><p class="mono">${esc(s.u)}</p></div>`).join("")}</div></section>`;
+  if (t === "maps") return `<section class="g-sec"><h3><img src="${UIC("entity")}" alt="">Regras que valem para vários mapas</h3><div class="g-tips">${G.MAPS_GENERAL.map(gTip).join("")}</div></section>`
+    + G.MAPS.map((r) => `<section class="g-sec"><h3 class="g-realm">${esc(r.realm)}</h3><div class="g-maps">${r.maps.map(gMap).join("")}</div></section>`).join("");
+  if (t === "killers") return `<section class="g-sec"><div class="g-chars">${DBD.killers.map((k) => {
+    const g = gKiller(k.name) || { with: [], vs: [] };
+    const perks = DBD.perks.filter((p) => p.owner === k.name);
+    const out = G.DELISTED[k.name];
+    return `<article class="g-char ${out ? "out" : ""}" id="k-${gslug(k.name)}"><header><img src="${esc(k.img)}" alt="" loading="lazy"><div><h4>${esc(kdn(k))}</h4><span class="faint">${esc(k.power || "")}</span>${out ? `<span class="g-out">${esc(out)}</span>` : ""}</div></header>
+      <div class="g-cols"><div><h5>Jogando com</h5><ul>${g.with.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div><h5>Jogando contra</h5><ul>${g.vs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
+      ${perks.length ? `<div class="g-p3"><span>P3 libera para todos os killers:</span>${gPerkChips(perks)}</div>` : ""}</article>`;
+  }).join("")}</div></section>`;
+  if (t === "survivors") return `<section class="g-sec"><p class="g-lead">Todos os survivors têm o mesmo tamanho, velocidade e sons de corrida; a diferença real está nas 3 perks únicas, que o P3 libera no Tier III para todos os outros survivors.</p><div class="g-svs">${ROSTER.survivors.map((c) => {
+    const perks = perksOfChar(c.name);
+    const out = G.DELISTED[c.name];
+    return `<article class="g-sv ${out ? "out" : ""}"><img src="${esc(c.img)}" alt="" loading="lazy"><div><h4>${esc(c.name)}</h4>${out ? `<span class="g-out">${esc(out)}</span>` : ""}${perks.length ? gPerkChips(perks) : `<span class="faint">Perks ainda não estão nos dados.</span>`}</div></article>`;
+  }).join("")}</div></section>`;
+  return "";
+}
+// busca: procura em todas as abas e mostra só o que bate
+function gSearch(q) {
+  const f = fold(q), hit = (s) => fold(s).includes(f), out = [];
+  const add = (tab, title, text) => out.push({ tab, title, text });
+  for (const tp of G.BP_TIPS) if (hit(tp.t + " " + tp.d)) add("bp", tp.t, tp.d);
+  for (const [tab, groups] of [["surv", G.SURVIVOR], ["kill", G.KILLER]]) for (const g of groups) for (const tp of g.tips) if (hit(tp.t + " " + tp.d + " " + g.g)) add(tab, tp.t, tp.d);
+  for (const tp of G.NUMBERS) if (hit(tp.t + " " + tp.d)) add("numbers", tp.t, tp.d);
+  for (const e of G.EFFECTS) if (hit(e.t + " " + e.d)) add("effects", e.t, e.d);
+  for (const tp of G.MAPS_GENERAL) if (hit(tp.t + " " + tp.d)) add("maps", tp.t, tp.d);
+  for (const r of G.MAPS) for (const m of r.maps) if (hit(r.realm + " " + m.n + " " + m.d.join(" "))) add("maps", m.n + " (" + r.realm + ")", m.d.join(" ").replace(/\b[SK]:\s*/g, ""));
+  for (const k of DBD.killers) { const g = gKiller(k.name); if (g && hit(k.name + " " + kdn(k) + " " + (k.power || "") + " " + g.with.join(" ") + " " + g.vs.join(" "))) add("killers", kdn(k), "Com: " + g.with.join(" ") + " Contra: " + g.vs.join(" ")); }
+  for (const c of ROSTER.survivors) { const ps = perksOfChar(c.name); if (hit(c.name + " " + ps.map((p) => p.name + " " + dn(p)).join(" "))) add("survivors", c.name, "P3 libera: " + ps.map(dn).join(", ")); }
+  for (const r of G.RECENT) if (hit(r.v + " " + r.t)) add("recent", r.v.includes("/") ? r.v : "Patch " + r.v, r.t);
+  const name = Object.fromEntries(G_TABS.map(([k, , l]) => [k, l]));
+  return out.length ? `<section class="g-sec"><p class="g-lead">${out.length} resultado(s) para “${esc(q)}”.</p><div class="g-tips">${out.map((r) => `<div class="g-tip"><button class="g-tag" data-gjump="${r.tab}">${esc(name[r.tab])}</button><b>${esc(r.title)}</b><p>${esc(r.text)}</p></div>`).join("")}</div></section>`
+    : `<section class="g-sec"><p class="g-lead">Nada encontrado para “${esc(q)}”.</p></section>`;
+}
+function renderInfoBody() {
+  const b = $("#gbody");
+  if (!b) return;
+  b.innerHTML = ui.gq.trim() ? gSearch(ui.gq.trim()) : gBody();
+  b.querySelectorAll("img[data-fb]").forEach((im) => im.addEventListener("error", () => { im.src = im.dataset.fb; im.classList.add("fb"); }, { once: true }));
+  document.querySelectorAll(".g-tab").forEach((x) => x.classList.toggle("on", !ui.gq.trim() && x.dataset.gtab === ui.gtab));
+}
+function renderInfo() {
+  $("#stage").innerHTML = `<div class="home guide fade no-tr"><div class="home-in">
+    <h1><img class="h1-ic" src="${UIC("bloodpoints")}" alt="">Informações Gerais${helpBtn("info")}</h1>
+    <p class="lead">Dicas práticas de quem joga muito, sem repetir as dicas da tela de carregamento. Conferidas nas fontes oficiais em ${G.GUIDE_DATE}.</p>
+    ${gBanner()}
+    <div class="g-bar"><div class="g-tabs" role="tablist">${G_TABS.map(([k, ic, l]) => `<button class="g-tab" data-gtab="${k}" role="tab"><img src="${UIC(ic)}" alt="">${l}</button>`).join("")}</div>
+      <div class="search g-search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <input class="field" id="gsearch" placeholder="Buscar dica, mapa, killer, perk…" value="${esc(ui.gq)}" spellcheck="false"></div></div>
+    <div id="gbody"></div>
+  </div></div>`;
+  renderInfoBody();
 }
 function renderList() {
   const all = profilesOf(ui.role);
@@ -1539,6 +1668,7 @@ function renderNav() {
     + b(`data-role="K"`, "killer", "Killer", ui.view !== "home" && ui.role === "K")
     + `<span style="flex:1"></span>`
     + (ui.view === "build" ? b(`data-act="search"`, "loadout", "Pesquisar (Ctrl F)", false) : "")
+    + b(`data-act="info"`, "bloodpoints", "Informações Gerais: dicas, mapas, killers e Bloodpoints até P3", ui.view === "info")
     + `<button class="nv nv-tour" data-act="tour" title="Tour pelo programa" aria-label="Tour pelo programa">${TOURICON}</button>`
     + b(`data-act="shrine"`, "shrine", "Santuário dos Segredos da semana", false)
     + (pendingTranslations(DBD).length ? b(`data-act="translations"`, "note", "Traduções pendentes", false).replace("</button>", `<span class="nv-badge">${pendingTranslations(DBD).length}</span></button>`) : "")
@@ -1548,15 +1678,17 @@ function renderNav() {
 }
 async function goBack() {
   if ($(".modal")) return;
+  if (ui.view === "info") { ui.view = ui.infoBack || "home"; if (ui.view !== "build" && ui.view !== "list") ui.role = null; return render(); }
   if (ui.view === "build") { if (!(await confirmLeave())) return; ui.view = "list"; ui.draft = null; ui.slot = null; return render(); }
   if (ui.view === "list") { ui.view = "home"; ui.role = null; ui.sel = null; return render(); }
 }
 const BACK = `<button class="gback" data-act="back"><svg viewBox="0 0 10 16"><path d="M8 2 2 8l6 6" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Voltar<kbd>Esc</kbd></button>`;
 function render() {
-  $("#shell").classList.toggle("no-rail", ui.view === "home"); // início: sem painel lateral, conteúdo centralizado
+  $("#shell").classList.toggle("no-rail", ui.view === "home" || ui.view === "info"); // início: sem painel lateral, conteúdo centralizado
   renderNav();
   renderRail();
   if (ui.view === "home") renderHome();
+  else if (ui.view === "info") renderInfo();
   else if (ui.view === "list") renderList();
   else renderBuilder();
 }
@@ -2240,6 +2372,10 @@ document.addEventListener("click", async (ev) => {
   if (nav) { if (ui.view === "home") return; if (!(await confirmLeave())) return; ui.view = "home"; ui.role = null; ui.draft = null; ui.slot = null; return render(); }
   const role = t.closest("[data-role]");
   if (role) return setRole(role.dataset.role);
+  const gt = t.closest("[data-gtab]");
+  if (gt) { ui.gtab = gt.dataset.gtab; ui.gq = ""; return renderInfo(); }
+  const gj = t.closest("[data-gjump]");
+  if (gj) { ui.gtab = gj.dataset.gjump; ui.gq = ""; renderInfo(); const el = gj.dataset.gid && document.getElementById(gj.dataset.gid); if (el) el.scrollIntoView({ block: "start" }); return; }
   // 9. modo seleção: clicar no cartão marca/desmarca
   const bt = t.closest("[data-batch]");
   if (bt) return batchAction(bt.dataset.batch);
@@ -2307,6 +2443,7 @@ document.addEventListener("click", async (ev) => {
     if (a === "restore") return restoreBackup();
     if (a === "update") return updateData();
     if (a === "shrine") return openShrine();
+    if (a === "info") return openInfo();
     if (a === "keys") return showKeys();
     if (a === "tour") return openTour();
     if (a === "char") return pickChar();
@@ -2384,6 +2521,12 @@ document.addEventListener("input", (ev) => {
   }
   if (ev.target.id === "bname") { ui.draft.name = ev.target.value; markDirty(); }
   if (ev.target.id === "bnotes") { ui.draft.notes = ev.target.value; markDirty(); }
+  if (ev.target.id === "gsearch") {
+    ui.gq = ev.target.value;
+    const pos = ev.target.selectionStart;
+    renderInfoBody();
+    const s3 = $("#gsearch"); s3.focus(); s3.setSelectionRange(pos, pos);
+  }
   if (ev.target.id === "lsearch") {
     ui.listQ = ev.target.value;
     const pos = ev.target.selectionStart;

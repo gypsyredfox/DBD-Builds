@@ -530,6 +530,25 @@ export const HELP = {
       ]),
     ],
   },
+  info: {
+    t: ["Informações Gerais", "General Info"],
+    b: [
+      P("Guia de dicas práticas do jogo, sem repetir as dicas da tela de carregamento. Conferido nas fontes oficiais (wiki oficial e notas de patch da BHVR).")
+      + L([
+        "<b>No topo</b>: quantos Bloodpoints custam P1, P2 e P3 de um personagem, o acumulado e o que cada prestígio libera.",
+        "<b>Abas</b>: Bloodpoints e P3, dicas de Survivor e de Killer, todos os mapas com a imagem oficial, cada Killer (jogar com e contra), cada Survivor com as perks que o P3 libera, efeitos de status, números úteis, mudanças recentes e fontes.",
+        "<b>Buscar</b>: procura em todas as abas de uma vez (nome de mapa, killer, perk ou assunto). Clique na etiqueta do resultado para abrir a aba.",
+        "<b>Esc</b> ou o botão Início voltam para onde você estava.",
+      ]),
+      P("A practical tips guide for the game, without repeating the loading screen tips. Checked against the official sources (official wiki and BHVR patch notes).")
+      + L([
+        "<b>At the top</b>: how many Bloodpoints P1, P2 and P3 cost for one character, the running total and what each prestige unlocks.",
+        "<b>Tabs</b>: Bloodpoints and P3, Survivor and Killer tips, every map with its official image, each Killer (playing as and against), each Survivor with the perks P3 unlocks, status effects, useful numbers, recent changes and sources.",
+        "<b>Search</b>: looks through every tab at once (map, killer, perk or topic). Click the result's label to open its tab.",
+        "<b>Esc</b> or the Home button take you back.",
+      ]),
+    ],
+  },
   shrine: {
     t: ["Santuário dos Segredos", "Shrine of Secrets"],
     b: [

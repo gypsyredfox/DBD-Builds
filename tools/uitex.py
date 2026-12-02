@@ -33,6 +33,16 @@ ICONS = {
     "obsession": "IconHelp_obsession.png", "carry": "IconHelp_carrySurvivor.png", "skillchecks": "IconHelp_skillChecks.png",
     "unhook": "IconHelp_safeUnhook.png", "slash": "IconHelp_slashing.png", "altruism": "IconHelp_altruism.png",
     "shrine": "IconHelp_shrineOfSecrets.png", "shards": "IconHelp_iridescentShards.png", "bp": "IconHelp_bloodpoints.png", "tldr": "IconHelp_tldr.png", "note": "IconHelp_note.png",
+    # aba Informações Gerais
+    "prestige": "IconHelp_prestige.png", "basement": "IconHelp_basement.png", "sacrificed": "IconHelp_Sacrificed.png",
+    "bleedout": "IconHelp_BleedOutDeath.png", "endgame": "IconHelp_endGame.png", "healthy": "IconHelp_healthy.png",
+    "hookstruggle": "IconHelp_hookStruggle.png", "killershack": "IconHelp_killerShack.png", "breakwall": "IconHelp_breakableWall.png",
+    "breakgen": "IconHelp_breakingGenerators.png", "killervision": "IconHelp_killerVision.png", "mori": "IconHelp_mementoMori.png",
+    "pulldown": "IconHelp_pullDown.png", "statuslist": "IconHelp_statusEffects.png", "hiddenkiller": "IconHelp_hiddenKiller.png",
+    "conspicuous": "IconHelp_conspicuousActions.png", "hearing": "IconHelp_hearing.png", "height": "IconHelp_height.png",
+    "interrupt": "IconHelp_interrupt.png", "fear": "IconHelp_fear.png", "bloodlust": "IconHelp_bloodlust.png",
+    "cooperation": "IconHelp_cooperation.png", "crows": "IconHelp_crows.png", "proficiency": "IconHelp_proficiency.png",
+    "teachables": "IconHelp_teachables.png", "procedural": "IconHelp_procedural.png",
 }
 for f in RAW.glob("IconStatusEffects_*.png"):
     ICONS["se-" + f.stem.split("_", 1)[1]] = f.name

@@ -1,9 +1,9 @@
 // Aba "Informações Gerais": dicas práticas (nada de dica de tela de carregamento),
 // custo de Bloodpoints até P3, mapas, killers, survivors, efeitos e mudanças recentes.
-// Fontes conferidas em 01/12/2026: wiki oficial (deadbydaylight.wiki.gg), notas de patch
+// Fontes conferidas em 02/12/2026: wiki oficial (deadbydaylight.wiki.gg), notas de patch
 // oficiais (forums.bhvr.com) e os textos oficiais do jogo já usados pelo programa.
 
-export const GUIDE_DATE = "01/12/2026";
+export const GUIDE_DATE = "02/12/2026";
 
 // ── Bloodpoints até P3 ─────────────────────────────────────────────
 // Fixos (wiki oficial): nó de prestígio 20.000 BP; nós custam de 2.000 (comum) a 5.000 (ultra raro);
@@ -124,28 +124,31 @@ export const NUMBERS = [
 
 // ── Efeitos de status (o que fazer quando aparecem) ────────────────
 export const EFFECTS = [
-  { k: "se-exposed", t: "Exposed (Exposto)", d: "Um golpe normal derruba direto do estado saudável. Quando aparece, não deixe o killer chegar perto: use o recurso mais forte da área já." },
-  { k: "se-broken", t: "Broken (Quebrado)", d: "Não pode ser curado até o efeito acabar. Pare de procurar cura e faça objetivo; cura em você é tempo perdido." },
-  { k: "se-deepWound", t: "Deep Wound", d: "Precisa se remendar (mend) antes do medidor acabar, senão cai. Remende longe do killer, mas não espere: correr com o medidor baixo é como estar a um passo do chão." },
+  { k: "se-exposed", t: "Exposed (Exposto)", d: "Um golpe normal derruba direto do estado saudável. Quando aparece, não deixe o killer chegar perto: use o recurso mais forte da área já.", fix: "Não há ação que remova: ele acaba quando termina o tempo ou a condição que o causou. Se vier de um Hex (ex.: Devour Hope, Haunted Ground), quebrar o totem aceso remove na hora." },
+  { k: "se-broken", t: "Broken (Quebrado)", d: "Não pode ser curado até o efeito acabar. Pare de procurar cura e faça objetivo; cura em você é tempo perdido.", fix: "Acaba quando o tempo passa ou a causa some: tire o machado do Animatronic, limpe a infecção da Plague numa fonte, quebre o Hex que o aplica. Até lá, não perca tempo procurando cura." },
+  { k: "se-deepWound", t: "Deep Wound", d: "Precisa se remendar (mend) antes do medidor acabar, senão cai. Remende longe do killer, mas não espere: correr com o medidor baixo é como estar a um passo do chão.", fix: "Remende-se (mend): segure o botão de ação sozinho, longe do killer. Remendar não cura, só para o medidor; ser atingido de novo também tira o Deep Wound (e você cai ou fica machucado)." },
   { k: "se-enduranceSurvivor", t: "Endurance (Resistência)", d: "Aguenta um golpe que te derrubaria e vira Deep Wound. Usar a Endurance para proteger colega é uma das jogadas mais fortes do jogo." },
   { k: "se-haste", t: "Haste", d: "Mais velocidade por um tempo. Use para chegar a um tile forte, não para correr em linha reta sem rumo." },
-  { k: "se-hindered", t: "Hindered (Impedido)", d: "Mais lento. Se o killer te deixa Hindered, faça a perseguição em volta de obstáculos curtos; em campo aberto você perde." },
-  { k: "se-exhausted", t: "Exhausted (Exausto)", d: "Impede perks de exaustão. Só recupera andando ou parado." },
-  { k: "se-oblivious", t: "Oblivious (Alheio)", d: "Você não ouve o terror radius. Olhe mais em volta e confie no barulho de passos e no vermelho da luz." },
+  { k: "se-hindered", t: "Hindered (Impedido)", d: "Mais lento. Se o killer te deixa Hindered, faça a perseguição em volta de obstáculos curtos; em campo aberto você perde.", fix: "Acaba com o tempo; saia da área que causa (gás do Clown, poder do killer) para não renovar o efeito." },
+  { k: "se-exhausted", t: "Exhausted (Exausto)", d: "Impede perks de exaustão. Só recupera andando ou parado.", fix: "Só recupera andando ou parado (agachado conta); correr congela a recuperação. A perk Vigil acelera a recuperação." },
+  { k: "se-oblivious", t: "Oblivious (Alheio)", d: "Você não ouve o terror radius. Olhe mais em volta e confie no barulho de passos e no vermelho da luz.", fix: "Acaba com o tempo ou quando a causa some (ex.: tirar o machado do Animatronic, quebrar o Hex que o aplica)." },
   { k: "se-undetectable", t: "Undetectable (Indetectável)", d: "O killer fica sem terror radius e sem aura. Corvos se espantando e passos são o aviso que sobra." },
-  { k: "se-mangled", t: "Mangled (Mutilado)", d: "A cura fica mais lenta. Com Mangled, só cure se tiver tempo de sobra." },
-  { k: "se-vision", t: "Blindness (Cegueira)", d: "Você não vê auras. Perks de aura param de ajudar até o efeito passar." },
-  { k: "se-incapacitated", t: "Incapacitated (Incapacitado)", d: "Não pode fazer ações como gerador, cura e totem. Faça o que tira o efeito (cada killer tem a sua maneira) antes de qualquer outra coisa." },
-  { k: "se-madness", t: "Madness (Doctor)", d: "Nível 3 impede ações até você se acalmar (snap out). Saia da área do Doctor antes de acalmar." },
-  { k: "se-cursed", t: "Cursed (Amaldiçoado)", d: "Sinal de Hex ativo em você. Procure o totem aceso: quebrar remove o efeito." },
+  { k: "se-mangled", t: "Mangled (Mutilado)", d: "A cura fica mais lenta. Com Mangled, só cure se tiver tempo de sobra.", fix: "Acaba com o tempo. Enquanto durar, a cura funciona, só que mais devagar: espere passar se não houver pressa." },
+  { k: "se-vision", t: "Blindness (Cegueira)", d: "Você não vê auras. Perks de aura param de ajudar até o efeito passar.", fix: "Acaba com o tempo ou quando a causa some (perk ou add-on do killer); quebrar o Hex que o aplica remove." },
+  { k: "se-incapacitated", t: "Incapacitated (Incapacitado)", d: "Não pode fazer ações como gerador, cura e totem. Faça o que tira o efeito (cada killer tem a sua maneira) antes de qualquer outra coisa.", fix: "Faça a ação que o killer exige: esmagar o Victor dos Twins com Remover, por exemplo. Enquanto durar, ajude os colegas com informação e distração." },
+  { k: "se-madness", t: "Madness (Doctor)", d: "Nível 3 impede ações até você se acalmar (snap out). Saia da área do Doctor antes de acalmar.", fix: "Acalme-se (snap out) segurando o botão de ação, de preferência longe do Doctor; no nível 3 é obrigatório antes de qualquer ação." },
+  { k: "se-cursed", t: "Cursed (Amaldiçoado)", d: "Sinal de Hex ativo em você. Procure o totem aceso: quebrar remove o efeito.", fix: "Quebre (cleanse) o totem aceso do Hex: o efeito some de todos na hora." },
   { k: "se-blessed", t: "Blessed (Abençoado)", d: "Totem com boon ativo. Killers podem apagar o boon chutando o totem; um survivor pode abençoar outro totem." },
-  { k: "se-revealed", t: "Revealed (Revelado)", d: "O killer vê sua aura. Mude de direção quando a revelação acabar: ele vai para onde viu você." },
+  { k: "se-revealed", t: "Revealed (Revelado)", d: "O killer vê sua aura. Mude de direção quando a revelação acabar: ele vai para onde viu você.", fix: "Acaba com o tempo; não tem ação que remova. Mude de direção quando acabar: o killer vai para onde viu você." },
+  { k: "se-bleeding", t: "Haemorrhage (Hemorragia)", d: "Você sangra mais e a cura que ficou pela metade regride. Dificulta se esconder.", fix: "Cure-se ou seja curado: saudável, o sangramento para. Enquanto isso, a sua cura regride se você para de curar no meio." },
+  { k: "se-sleepPenalty", t: "Dream State (Nightmare)", d: "Dormindo, você vê os poderes do Nightmare e ele te enxerga melhor; os pallets de sonho podem ser falsos.", fix: "Acorde: use um despertador no mapa, falhe de propósito um teste de perícia, ou peça a um aliado para te acordar." },
 ];
 
 // ── Killers: jogar com e jogar contra ──────────────────────────────
 // chave = nome usado nos dados do programa (DBD.killers[].name)
 // Capítulos licenciados fora da loja: só quem já comprou pode jogar (por isso continuam aqui, marcados).
 export const DELISTED = {
+  "Good Guy": "Fora da loja desde 24/11/2026 (capítulo Chucky): só quem já comprou joga com ele. O capítulo não tinha mapa.",
   Shape: "Fora da loja desde 19/01/2026 (capítulo HALLOWEEN): só quem já comprou joga com ele. O mapa Lampkin Lane saiu do jogo.",
   Cenobite: "Fora da loja desde abril de 2025 (capítulo Hellraiser): só quem já comprou joga com ele. O capítulo não tinha mapa.",
   "Laurie Strode": "Fora da loja desde 19/01/2026 (capítulo HALLOWEEN): só quem já comprou joga com ela; as perks continuam com quem já liberou.",
@@ -407,6 +410,8 @@ export const MAPS = [
 
 // ── Mudanças recentes que mudam o jeito de jogar ───────────────────
 export const RECENT = [
+  { v: "10.3.1", t: "Best Gift Ever: o efeito da lanterna agora só cega o killer quando você o atordoa com um pallet (antes valia para qualquer atordoamento)." },
+  { v: "24/11/2026", t: "Capítulo Chucky saiu da loja: o Good Guy fica só para quem já tinha (o capítulo não tinha mapa)." },
   { v: "10.3.0", t: "Monstrous Shrine fixo em 200% de regressão (só a 24 m ou mais do gancho). Slippery Meat: salvar outros 65/70/75% mais rápido. Mori em 3 categorias." },
   { v: "10.2.0", t: "Help Wanted e Dead Man's Switch alterados; Ravenous engancha 4% mais rápido por token." },
   { v: "19/01/2026", t: "Capítulo HALLOWEEN saiu da loja: Shape e Laurie ficam só para quem já tinha, e o mapa Lampkin Lane (Haddonfield) foi aposentado." },

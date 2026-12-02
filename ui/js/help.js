@@ -535,15 +535,23 @@ export const HELP = {
     b: [
       P("Guia de dicas práticas do jogo, sem repetir as dicas da tela de carregamento. Conferido nas fontes oficiais (wiki oficial e notas de patch da BHVR).")
       + L([
-        "<b>No topo</b>: quantos Bloodpoints custam P1, P2 e P3 de um personagem, o acumulado e o que cada prestígio libera.",
-        "<b>Abas</b>: Bloodpoints e P3, dicas de Survivor e de Killer, todos os mapas com a imagem oficial, cada Killer (jogar com e contra), cada Survivor com as perks que o P3 libera, efeitos de status, números úteis, mudanças recentes e fontes.",
+        "<b>Aba Bloodpoints e P3</b>: quantos Bloodpoints custam P1, P2 e P3 de um personagem, o acumulado desde o zero e o que cada prestígio libera. Nas outras abas, a faixa do topo mostra números úteis daquela aba.",
+        "<b>Abas</b>: Bloodpoints e P3, dicas de Survivor e de Killer, todos os mapas com a imagem oficial, cada Killer, cada Survivor, efeitos de status, números úteis, mudanças recentes e fontes.",
+        "<b>Clique em um mapa</b>: abre uma janela com o contorno oficial do mapa dividido numa grade de 1 a 9 (1 = canto de cima à esquerda, 5 = centro, 9 = canto de baixo à direita), os marcos do mapa e o que cada um costuma ter (gerador, pallets, janelas, porão, armários) e dicas para Survivor e Killer.",
+        "<b>Clique em um Killer ou Survivor</b>: abre a ficha completa: preço oficial na loja (Auric Cells ou Iridescent Shards, ou \"Grátis\" para o jogo base), poder com o texto oficial, velocidade, raio de terror, dicas para jogar com e contra e as perks próprias com o texto oficial. Quem saiu da loja aparece marcado como <b>Fora da loja</b>.",
+        "<b>Efeitos de status</b>: cada efeito ruim traz, em vermelho, <b>Como remover</b>.",
+        "Para fechar a janela: botão <b>Fechar</b> no canto, clique fora dela ou <b>Esc</b>.",
         "<b>Buscar</b>: procura em todas as abas de uma vez (nome de mapa, killer, perk ou assunto). Clique na etiqueta do resultado para abrir a aba.",
         "<b>Esc</b> ou o botão Início voltam para onde você estava.",
       ]),
       P("A practical tips guide for the game, without repeating the loading screen tips. Checked against the official sources (official wiki and BHVR patch notes).")
       + L([
-        "<b>At the top</b>: how many Bloodpoints P1, P2 and P3 cost for one character, the running total and what each prestige unlocks.",
-        "<b>Tabs</b>: Bloodpoints and P3, Survivor and Killer tips, every map with its official image, each Killer (playing as and against), each Survivor with the perks P3 unlocks, status effects, useful numbers, recent changes and sources.",
+        "<b>Bloodpoints and P3 tab</b>: how many Bloodpoints P1, P2 and P3 cost for one character, the running total from zero and what each prestige unlocks. On the other tabs, the top strip shows useful numbers for that tab.",
+        "<b>Tabs</b>: Bloodpoints and P3, Survivor and Killer tips, every map with its official image, each Killer, each Survivor, status effects, useful numbers, recent changes and sources.",
+        "<b>Click a map</b>: opens a window with the map's official outline split into a 1 to 9 grid (1 = top left corner, 5 = centre, 9 = bottom right corner), the map's landmarks and what each one usually holds (generator, pallets, windows, basement, lockers) and tips for Survivor and Killer.",
+        "<b>Click a Killer or Survivor</b>: opens the full sheet: official store price (Auric Cells or Iridescent Shards, or \"Free\" for the base game), power with the official text, speed, terror radius, tips for playing as and against and their own perks with the official text. Anyone removed from the store is marked <b>Delisted</b>.",
+        "<b>Status effects</b>: every harmful effect shows, in red, <b>How to remove</b>.",
+        "To close the window: the <b>Close</b> button in the corner, a click outside it or <b>Esc</b>.",
         "<b>Search</b>: looks through every tab at once (map, killer, perk or topic). Click the result's label to open its tab.",
         "<b>Esc</b> or the Home button take you back.",
       ]),

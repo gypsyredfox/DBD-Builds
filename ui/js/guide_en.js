@@ -110,28 +110,31 @@ export const NUMBERS = [
 ];
 
 export const EFFECTS = [
-  { k: "se-exposed", t: "Exposed", d: "A basic hit downs you straight from healthy. When it shows up, don't let the killer get close: use the strongest resource in the area now." },
-  { k: "se-broken", t: "Broken", d: "You can't be healed until it ends. Stop looking for heals and do objectives; healing you is wasted time." },
-  { k: "se-deepWound", t: "Deep Wound", d: "You must mend before the meter runs out or you go down. Mend away from the killer, but don't wait: running with a low meter is one step from the ground." },
+  { k: "se-exposed", t: "Exposed", d: "A basic hit downs you straight from healthy. When it shows up, don't let the killer get close: use the strongest resource in the area now.", fix: "No action removes it: it ends when its timer or source condition ends. If it comes from a Hex (e.g. Devour Hope, Haunted Ground), cleansing the lit totem removes it at once." },
+  { k: "se-broken", t: "Broken", d: "You can't be healed until it ends. Stop looking for heals and do objectives; healing you is wasted time.", fix: "Ends when the timer runs out or the source goes away: remove the Animatronic's axe, cleanse the Plague's infection at a pool, cleanse the Hex applying it. Until then, don't waste time looking for heals." },
+  { k: "se-deepWound", t: "Deep Wound", d: "You must mend before the meter runs out or you go down. Mend away from the killer, but don't wait: running with a low meter is one step from the ground.", fix: "Mend: hold the action button alone, away from the killer. Mending doesn't heal, it only stops the meter; getting hit again also clears Deep Wound (and you go down or stay injured)." },
   { k: "se-enduranceSurvivor", t: "Endurance", d: "Absorbs a hit that would down you and turns into Deep Wound. Using Endurance to protect a teammate is one of the strongest plays in the game." },
   { k: "se-haste", t: "Haste", d: "Extra speed for a while. Use it to reach a strong tile, not to run aimlessly in a straight line." },
-  { k: "se-hindered", t: "Hindered", d: "Slower. If the killer makes you Hindered, chase around short obstacles; in the open you lose." },
-  { k: "se-exhausted", t: "Exhausted", d: "Blocks exhaustion perks. Only recovers while walking or standing still." },
-  { k: "se-oblivious", t: "Oblivious", d: "You don't hear the terror radius. Look around more and rely on footsteps and the red stain." },
+  { k: "se-hindered", t: "Hindered", d: "Slower. If the killer makes you Hindered, chase around short obstacles; in the open you lose.", fix: "Ends over time; leave the area causing it (the Clown's gas, the killer's power) so it doesn't renew." },
+  { k: "se-exhausted", t: "Exhausted", d: "Blocks exhaustion perks. Only recovers while walking or standing still.", fix: "Only recovers while walking or standing still (crouching counts); running freezes recovery. The Vigil perk speeds it up." },
+  { k: "se-oblivious", t: "Oblivious", d: "You don't hear the terror radius. Look around more and rely on footsteps and the red stain.", fix: "Ends over time or when the source goes away (e.g. removing the Animatronic's axe, cleansing the Hex applying it)." },
   { k: "se-undetectable", t: "Undetectable", d: "The killer has no terror radius and no aura. Startled crows and footsteps are the warning left." },
-  { k: "se-mangled", t: "Mangled", d: "Healing is slower. With Mangled, only heal if you have time to spare." },
-  { k: "se-vision", t: "Blindness", d: "You don't see auras. Aura perks stop helping until it wears off." },
-  { k: "se-incapacitated", t: "Incapacitated", d: "You can't do actions like generators, healing and totems. Do whatever removes it (each killer has its own way) before anything else." },
-  { k: "se-madness", t: "Madness (Doctor)", d: "Tier 3 blocks actions until you snap out. Leave the Doctor's area before snapping out." },
-  { k: "se-cursed", t: "Cursed", d: "Sign of an active Hex on you. Look for the lit totem: cleansing it removes the effect." },
+  { k: "se-mangled", t: "Mangled", d: "Healing is slower. With Mangled, only heal if you have time to spare.", fix: "Ends over time. While it lasts healing still works, just slower: wait it out if you're not in a hurry." },
+  { k: "se-vision", t: "Blindness", d: "You don't see auras. Aura perks stop helping until it wears off.", fix: "Ends over time or when its source goes away (killer perk or add-on); cleansing the Hex applying it removes it." },
+  { k: "se-incapacitated", t: "Incapacitated", d: "You can't do actions like generators, healing and totems. Do whatever removes it (each killer has its own way) before anything else.", fix: "Do the action the killer requires: crush the Twins' Victor with Remove, for example. While it lasts, help teammates with information and distraction." },
+  { k: "se-madness", t: "Madness (Doctor)", d: "Tier 3 blocks actions until you snap out. Leave the Doctor's area before snapping out.", fix: "Snap out by holding the action button, ideally away from the Doctor; at tier 3 it's mandatory before any action." },
+  { k: "se-cursed", t: "Cursed", d: "Sign of an active Hex on you. Look for the lit totem: cleansing it removes the effect.", fix: "Cleanse the lit Hex totem: the effect is removed from everyone at once." },
   { k: "se-blessed", t: "Blessed", d: "A boon totem is active. Killers can snuff the boon by kicking the totem; a survivor can bless another totem." },
-  { k: "se-revealed", t: "Revealed", d: "The killer sees your aura. Change direction when the reveal ends: he'll go where he saw you." },
+  { k: "se-revealed", t: "Revealed", d: "The killer sees your aura. Change direction when the reveal ends: he'll go where he saw you.", fix: "Ends over time; no action removes it. Change direction when it ends: the killer goes where he saw you." },
+  { k: "se-bleeding", t: "Haemorrhage", d: "You bleed more and half-finished healing regresses. It makes hiding harder.", fix: "Heal or get healed: once healthy, the bleeding stops. Meanwhile, your healing progress regresses if you stop halfway." },
+  { k: "se-sleepPenalty", t: "Dream State (Nightmare)", d: "Asleep, you see the Nightmare's powers and he sees you better; dream pallets may be fake.", fix: "Wake up: use an alarm clock on the map, fail a skill check on purpose, or have a teammate wake you." },
 ];
 
 export const DELISTED = {
-  Shape: "Off the store since 19/01/2026 (HALLOWEEN chapter): only those who already bought him can play him. The Lampkin Lane map left the game.",
-  Cenobite: "Off the store since April 2025 (Hellraiser chapter): only those who already bought him can play him. The chapter had no map.",
-  "Laurie Strode": "Off the store since 19/01/2026 (HALLOWEEN chapter): only those who already bought her can play her; her perks stay with whoever unlocked them.",
+  "Good Guy": "Removed from the store since 24/11/2026 (Chucky chapter): only those who already bought him can play him. The chapter had no map.",
+  Shape: "Removed from the store since 19/01/2026 (HALLOWEEN chapter): only those who already bought him can play him. The Lampkin Lane map left the game.",
+  Cenobite: "Removed from the store since April 2025 (Hellraiser chapter): only those who already bought him can play him. The chapter had no map.",
+  "Laurie Strode": "Removed from the store since 19/01/2026 (HALLOWEEN chapter): only those who already bought her can play her; her perks stay with whoever unlocked them.",
 };
 
 export const KILLERS = {
@@ -385,6 +388,8 @@ export const MAPS = [
 ];
 
 export const RECENT = [
+  { v: "10.3.1", t: "Best Gift Ever: the flashlight effect now blinds the killer only when you pallet-stun them (it used to apply to any stun)." },
+  { v: "24/11/2026", t: "The Chucky chapter left the store: the Good Guy stays only for those who owned him (the chapter had no map)." },
   { v: "10.3.0", t: "Monstrous Shrine flat at 200% regression (only at 24 m or more from the hook). Slippery Meat: unhooking others 65/70/75% faster. Mori split into 3 categories." },
   { v: "10.2.0", t: "Help Wanted and Dead Man's Switch changed; Ravenous hooks 4% faster per token." },
   { v: "19/01/2026", t: "The HALLOWEEN chapter left the store: Shape and Laurie stay only for those who owned them, and the Lampkin Lane map (Haddonfield) was retired." },

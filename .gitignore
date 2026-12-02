@@ -21,3 +21,6 @@ __pycache__/
 /ui/js/data.js
 /ui/js/known.js
 /icons/old/
+/ui/js/chars.js
+/ui/js/mapinfo.js
+/ui/js/outlines.js

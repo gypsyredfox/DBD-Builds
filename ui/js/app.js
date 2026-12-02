@@ -8,6 +8,10 @@ import { startTour } from "./tour.js";
 import ROSTER from "./roster.js";
 import * as G from "./guide.js";
 import * as GEN from "./guide_en.js";
+import { KSUM, SSUM } from "./guide_chars.js";
+import WCHARS from "./chars.js";
+import MAPINFO from "./mapinfo.js";
+import OUTL from "./outlines.js";
 import { I18N, tr, translateDom, watch, missing, untranslated } from "./i18n.js";
 import { realEffect, warningsOf, TAGS, tagsOf, encodeBuild, decodeBuild, checkUpdate, mergeExtra, itemResource, pendingTranslations, parseTranslations, quickCheck } from "./extras.js";
 
@@ -421,7 +425,9 @@ const G_TABS = [
   ["sources", "info", "Fontes", "Sources"],
 ];
 const gKiller = (n) => GL.KILLERS[n] || (Object.entries(GL.KILLERS).find(([k]) => fold(k) === fold(n)) || [])[1];
+const gByFold = (obj, n) => (obj ? obj[n] || (Object.entries(obj).find(([k]) => fold(k) === fold(n)) || [])[1] : null);
 const gslug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const gnum = (n) => Number(n).toLocaleString(I18N.lang === "en" ? "en-US" : "pt-BR");
 const fmtM = (n) => n.toLocaleString(I18N.lang === "en" ? "en-US" : "pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 // dono da perk (nome nos dados) → personagem do elenco
 const OWNER_ALIAS = { "Troupe": "Aestri Yazar & Baermar Uraz" };
@@ -447,6 +453,21 @@ function gTip(t) { return `<div class="g-tip"><b>${esc(t.t)}</b><p>${esc(t.d)}</
 function gGroups(groups) {
   return groups.map((g) => `<section class="g-sec"><h3><img src="${UIC(g.icon)}" alt="">${esc(g.g)}</h3><div class="g-tips">${g.tips.map(gTip).join("")}</div></section>`).join("");
 }
+// preço oficial na loja (wiki): Auric Cells e/ou Iridescent Shards
+function gPrice(c, out) {
+  if (out) return `<span class="g-price off">${gt("Fora da loja", "Delisted")}</span>`;
+  if (!c || (!c.ac && !c.shards)) return `<span class="g-price free">${gt("Grátis (jogo base)", "Free (base game)")}</span>`;
+  const p = [];
+  if (c.ac) p.push(`<span class="g-price"><img src="${UIC("auric")}" alt="Auric Cells" title="Auric Cells">${gnum(c.ac)}</span>`);
+  if (c.shards) p.push(`<span class="g-price"><img src="${UIC("shards")}" alt="Iridescent Shards" title="Iridescent Shards">${gnum(c.shards)}</span>`);
+  return p.join(`<span class="g-or">${gt("ou", "or")}</span>`);
+}
+const gHeight = (h) => (h ? gt({ Tall: "Alto", Average: "Médio", Short: "Baixo" }[h] || h, h) : "");
+const gMetric = (s) => (s ? String(s).replace(/ /g, " ").replace(/ metres/g, " m").replace(/(\d)\.(\d)/g, gt("$1,$2", "$1.$2")) : "");
+function gChip(icon, label, val) { return val ? `<span class="g-chip">${icon ? `<img src="${UIC(icon)}" alt="">` : ""}<i>${esc(label)}</i>${esc(val)}</span>` : ""; }
+function gDelisted(name) { return GL.DELISTED[name] || (WCHARS.K[name] && WCHARS.K[name].retired) || (WCHARS.S[name] && WCHARS.S[name].retired) ? GL.DELISTED[name] || gt("Fora da loja: só quem já comprou joga.", "Removed from the store: only previous buyers can play.") : ""; }
+
+/* faixa de cima de cada aba: o resumo visual do que a aba mostra */
 function gBanner() {
   let amin = 0, amax = 0;
   const cards = GL.BP.steps.map((s, i) => {
@@ -464,54 +485,189 @@ function gBanner() {
       <p>${gt(`Do zero ao P3: <b>${fmtM(tmin)} a ${fmtM(tmax)} milhões</b> de Bloodpoints por personagem (Killer ou Survivor). O nó de prestígio custa ${GL.BP.node.toLocaleString("pt-BR")} e a carteira trava em ${GL.BP.cap.toLocaleString("pt-BR")}.`, `From zero to P3: <b>${fmtM(tmin)} to ${fmtM(tmax)} million</b> Bloodpoints per character (Killer or Survivor). The prestige node costs ${GL.BP.node.toLocaleString("en-US")} and the wallet caps at ${GL.BP.cap.toLocaleString("en-US")}.`)}</p></div></div>
     <div class="g-pcards">${cards}</div></section>`;
 }
-function gMap(m) {
-  const fb = "img/ui/killershack.webp";
-  return `<article class="g-map" id="map-${gslug(m.n)}"><img class="g-mapimg" src="img/maps/${gslug(m.n)}.webp" alt="" loading="lazy" data-fb="${fb}">
-    <div><h4>${esc(m.n)}</h4>${m.d.map((x) => { const k = x.startsWith("K:"); return `<p><span class="g-who ${k ? "k" : "s"}">${k ? "Killer" : "Survivor"}</span>${esc(x.replace(/^[SK]:\s*/, "").replace(/^./, (c) => c.toUpperCase()))}</p>`; }).join("")}</div></article>`;
+function gStat(icon, big, small) { return `<div class="g-stat"><img src="${UIC(icon)}" alt=""><b>${big}</b><span>${small}</span></div>`; }
+function gStrip(t) {
+  const ks = DBD.killers, ss = ROSTER.survivors;
+  const outK = ks.filter((k) => gDelisted(k.name)).length, outS = ss.filter((c) => gDelisted(c.name)).length;
+  const sp = (v) => ks.filter((k) => ((WCHARS.K[k.name] || {}).speed || "").startsWith(v)).length;
+  const realms = GL.MAPS.length, maps = GL.MAPS.reduce((a, r) => a + r.maps.length, 0);
+  let s = "";
+  if (t === "surv") s = gStat("generators", "90 s", gt("um gerador sozinho", "one generator alone")) + gStat("hook", "~60 s", gt("cada fase do gancho", "each hook stage")) + gStat("chase", "15/25/35 s", gt("sede de sangue do killer", "killer Bloodlust")) + gStat("unhook", "16 m", gt("zona anti-camping", "anti-camp zone")) + gStat("injured", "16 s", gt("cura completa sozinho", "full self-free heal")) + gStat("exit", "20 s", gt("abrir o portão", "open a gate"));
+  else if (t === "kill") s = gStat("movement", gt("4,6 m/s", "4.6 m/s"), gt("velocidade da maioria", "most killers' speed")) + gStat("terror", "32 m", gt("terror radius padrão", "default terror radius")) + gStat("chase", "15/25/35 s", gt("níveis de sede de sangue", "Bloodlust tiers")) + gStat("hook", "3", gt("ganchos para matar", "hooks to kill")) + gStat("breakgen", gt("limite", "limit"), gt("de chutes por gerador", "of kicks per generator")) + gStat("endgame", "120 s", gt("colapso final", "Endgame Collapse"));
+  else if (t === "maps") s = gStat("entity", String(realms), gt("reinos em jogo", "realms in the game")) + gStat("generators", String(maps), gt("mapas em jogo", "maps in the game")) + gStat("killershack", "1-9", gt("grade de chamadas no contorno", "callout grid on the outline")) + gStat("info", gt("Clique", "Click"), gt("num mapa para ver tudo", "a map to see everything"));
+  else if (t === "killers") s = gStat("killer", String(ks.length), gt("killers no jogo", "killers in the game")) + gStat("movement", String(sp("115")), "115% · 4,6 m/s".replace(",", gt(",", "."))) + gStat("movement", String(sp("110")), "110% · 4,4 m/s".replace(",", gt(",", "."))) + gStat("movement", String(ks.length - sp("115") - sp("110")), gt("outras velocidades", "other speeds")) + gStat("auric", String(outK), gt("fora da loja", "delisted")) + gStat("info", gt("Clique", "Click"), gt("num killer para ver tudo", "a killer to see everything"));
+  else if (t === "survivors") { const free = ss.filter((c) => { const x = WCHARS.S[c.name]; return !x || (!x.ac && !x.shards); }).length - outS; s = gStat("survivor", String(ss.length), gt("survivors no jogo", "survivors in the game")) + gStat("survivor", String(free), gt("grátis no jogo base", "free in the base game")) + gStat("shards", String(ss.filter((c) => (WCHARS.S[c.name] || {}).shards).length), gt("compráveis com Shards", "buyable with Shards")) + gStat("auric", String(ss.filter((c) => { const x = WCHARS.S[c.name] || {}; return x.ac && !x.shards; }).length), gt("só com Auric Cells (licenciados)", "Auric Cells only (licensed)")) + gStat("info", gt("Clique", "Click"), gt("num survivor para ver tudo", "a survivor to see everything")); }
+  else if (t === "effects") s = gStat("statuslist", String(GL.EFFECTS.length), gt("efeitos explicados", "effects explained")) + gStat("dying", String(GL.EFFECTS.filter((e) => e.fix).length), gt("negativos com “como remover”", "negatives with “how to remove”")) + gStat("se-buffPerk", String(GL.EFFECTS.length - GL.EFFECTS.filter((e) => e.fix).length), gt("positivos ou do killer", "positive or killer-side"));
+  else if (t === "numbers" || t === "recent" || t === "sources") s = gStat("procedural", GL.GUIDE_DATE, gt("última conferência nas fontes oficiais", "last check against official sources")) + gStat("info", String(GL.RECENT.length), gt("mudanças recentes listadas", "recent changes listed"));
+  return s ? `<section class="g-strip">${s}</section>` : "";
 }
+
+/* mapas: cartões clicáveis e o popup de cada mapa */
+const gMapInfo = (n) => MAPINFO[n] || {};
+function gMap(m, realm) {
+  const fb = "img/ui/killershack.webp", inf = gMapInfo(m.n), lm = inf.lm || [];
+  const gens = lm.filter((l) => l.f.gen).length;
+  return `<article class="g-map click" data-gmap="${esc(m.n)}" id="map-${gslug(m.n)}" tabindex="0"><img class="g-mapimg" src="img/maps/${gslug(m.n)}.webp" alt="" loading="lazy" data-fb="${fb}">
+    <div><h4>${esc(m.n)}</h4><div class="g-mchips">${inf.sqt ? `<span class="g-mini">${inf.sqt} sqT</span>` : ""}${lm.length ? `<span class="g-mini">${lm.length} ${gt(lm.length === 1 ? "marco" : "marcos", lm.length === 1 ? "landmark" : "landmarks")}</span>` : ""}${OUTL[m.n] ? `<span class="g-mini">${gt("contorno 1-9", "1-9 outline")}</span>` : ""}</div>
+    ${m.d.map((x) => { const k = x.startsWith("K:"); return `<p><span class="g-who ${k ? "k" : "s"}">${k ? "Killer" : "Survivor"}</span>${esc(x.replace(/^[SK]:\s*/, "").replace(/^./, (c) => c.toUpperCase()))}</p>`; }).join("")}
+    <span class="g-more">${gt("Ver detalhes do mapa", "See map details")} ›</span></div></article>`;
+}
+// fatos de um marco (vindos da wiki oficial) em frases próprias
+function gFacts(f) {
+  const o = [], n = (v) => (typeof v === "number" ? v : v === "+" ? gt("vários", "several") : "");
+  const one = (x, pt1, ptN, en1, enN, ptMaybe, enMaybe) => {
+    if (!x) return;
+    if (x.maybe) o.push(["maybe", gt(ptMaybe, enMaybe) + (typeof x.n === "number" && x.n > 1 ? ` (${gt("até", "up to")} ${x.n})` : "")]);
+    else if (typeof x.n === "number" && x.n > 1) o.push(["yes", `${x.n} ${gt(ptN, enN)}`]);
+    else if (x.n === "+") o.push(["yes", `${/^(janelas|paredes)/.test(ptN) ? gt("várias", "several") : n("+")} ${gt(ptN, enN)}`]);
+    else o.push(["yes", gt(pt1, en1)]);
+  };
+  one(f.gen, "Gerador garantido", "geradores", "Guaranteed generator", "generators", "Pode nascer gerador", "A generator may spawn");
+  one(f.pallet, "1 pallet", "pallets", "1 pallet", "pallets", "Pode ter pallet", "May have a pallet");
+  one(f.window, "1 janela", "janelas", "1 window", "windows", "Pode ter janela", "May have a window");
+  one(f.wall, "1 parede quebrável", "paredes quebráveis", "1 breakable wall", "breakable walls", "Pode ter parede quebrável", "May have a breakable wall");
+  one(f.locker, "1 armário", "armários", "1 locker", "lockers", "Pode ter armário", "May have a locker");
+  one(f.chest, "1 baú", "baús", "1 chest", "chests", "Pode ter baú", "May have a chest");
+  one(f.totem, "Totem", "totens", "Totem", "totems", "Pode ter totem", "May have a totem");
+  one(f.hook, "Gancho", "ganchos", "Hook", "hooks", "Pode ter gancho", "May have a hook");
+  one(f.basement, "Porão fica aqui", "porões", "The basement is here", "basements", "Pode ter o porão", "May hold the basement");
+  one(f.shack, "Killer Shack", "Killer Shacks", "Killer Shack", "Killer Shacks", "Pode ter o Killer Shack", "May hold the Killer Shack");
+  if (f.floors) o.push(["info", `${f.floors} ${gt("andares", "floors")}`]);
+  if (f.entrances) o.push(["info", `${f.entrances} ${gt("entradas", "entrances")}`]);
+  if (f.stairs) o.push(["info", gt("Escada", "Stairs")]);
+  if (f.drop) o.push(["info", gt("Queda (drop)", "Drop-down")]);
+  return o.map(([k, s]) => `<span class="g-fact ${k}">${esc(s)}</span>`).join("");
+}
+const G_CHG = { size: ["Tamanho alterado", "Size changed"], pallets: ["Pallets alterados", "Pallets changed"], layout: ["Layout/tiles alterados", "Layout/tiles changed"], visual: ["Visual atualizado", "Visuals updated"], hooks: ["Ganchos alterados", "Hooks changed"], gens: ["Geradores alterados", "Generators changed"] };
+function gMapGeneral(name) {
+  const indoor = /Lery|Treatment|The Game|Midwich|Police Station|Underground|Hartshorne|Nostromo/.test(name);
+  const corn = /Cowshed|Abattoir|Rotten|Thompson|Torment|Mother|Temple/.test(name);
+  return GL.MAPS_GENERAL.filter((g, i) => (i === 0 && indoor) || (i === 1 && corn) || i >= 2);
+}
+function gMapPop(name) {
+  let realm = "", m = null;
+  for (const r of GL.MAPS) for (const x of r.maps) if (x.n === name) { realm = r.realm; m = x; }
+  if (!m) return;
+  const inf = gMapInfo(name), lm = inf.lm || [], ol = OUTL[name] || [];
+  const grid = (src, cap) => `<figure class="gp-ol"><div class="gp-olbox"><img src="img/maps/${esc(src)}" alt=""><div class="gp-grid">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `<span>${i}</span>`).join("")}</div></div>${cap ? `<figcaption>${esc(cap)}</figcaption>` : ""}</figure>`;
+  const outl = ol.length ? grid(ol[0], ol[1] ? gt("Andar de baixo", "Lower floor") : "") + (ol[1] ? grid(ol[1], gt("Andar de cima", "Upper floor")) : "")
+    : `<p class="g-lead">${gt("A wiki oficial ainda não publicou o contorno deste mapa. Use a grade 1-9 imaginando o mapa visto de cima, com o norte no topo.", "The official wiki hasn't published this map's outline yet. Use the 1-9 grid imagining the map from above, north at the top.")}</p>`;
+  const tips = m.d.map((x) => { const k = x.startsWith("K:"); return `<p><span class="g-who ${k ? "k" : "s"}">${k ? "Killer" : "Survivor"}</span>${esc(x.replace(/^[SK]:\s*/, "").replace(/^./, (c) => c.toUpperCase()))}</p>`; }).join("");
+  const lms = lm.length ? lm.map((l) => `<div class="gp-lm"><h5>${esc(l.name)}${l.f.main ? `<span class="g-mini main">${gt("marco principal", "main landmark")}</span>` : ""}</h5><div class="gp-facts">${gFacts(l.f)}</div></div>`).join("")
+    : `<p class="g-lead">${gt("A página oficial deste mapa não detalha os marcos.", "The official page of this map doesn't detail its landmarks.")}</p>`;
+  const ch = (inf.ch || []).filter((c) => c.t.length).map((c) => `<li><b>${esc(c.p)}</b> ${c.t.map((x) => esc(gt(...G_CHG[x[0]])) + (x[0] === "size" && x[2] ? ` (${x[1]} → ${x[2]} sqT)` : "")).join(" · ")}</li>`).join("");
+  gPop(`<header class="gp-head"><img class="gp-hero" src="img/maps/${gslug(name)}.webp" alt="" data-fb="img/ui/killershack.webp"><div>
+      <span class="gp-kicker">${esc(realm)}</span><h2>${esc(name)}</h2>
+      <div class="g-mchips">${inf.sqt ? `<span class="g-mini">${inf.sqt} sqT</span>` : ""}${lm.length ? `<span class="g-mini">${lm.length} ${gt(lm.length === 1 ? "marco" : "marcos", lm.length === 1 ? "landmark" : "landmarks")}</span>` : ""}${inf.shack ? `<span class="g-mini">Killer Shack</span>` : ""}${ol[1] ? `<span class="g-mini">${gt("2 andares", "2 floors")}</span>` : ""}</div>
+      <div class="gp-tips">${tips}</div></div></header>
+    <div class="gp-cols">
+      <section><h3><img src="${UIC("entity")}" alt="">${gt("Contorno oficial e grade 1-9", "Official outline and 1-9 grid")}</h3><div class="gp-ols">${outl}</div>
+        <p class="gp-note">${gt("Chamadas como os jogadores mais experientes: divida o mapa em 9 áreas, contando da esquerda para a direita e de cima para baixo (1 no canto de cima à esquerda, 5 no centro, 9 no canto de baixo à direita). Ex.: “killer no 7”, “gerador do 3 em 80%”. Combine com o time qual lado do contorno é o topo; o contorno já mostra o formato e as medidas oficiais.", "Call out like experienced players do: split the map into 9 areas, counting left to right and top to bottom (1 top-left, 5 centre, 9 bottom-right). E.g. “killer at 7”, “gen at 3 is 80%”. Agree with your team which side of the outline is the top; the outline already shows the official shape and size.")}</p></section>
+      <section><h3><img src="${UIC("generators")}" alt="">${gt("Pontos importantes: onde nasce cada coisa", "Key points: where things spawn")}</h3>${lms}
+        <p class="gp-note">${gt("Fonte: páginas oficiais de cada mapa (wiki). “Pode” = depende do sorteio da partida.", "Source: each map's official page (wiki). “May” = depends on the trial's random layout.")}</p></section>
+    </div>
+    <section><h3><img src="${UIC("info")}" alt="">${gt("Regras deste tipo de mapa", "Rules for this kind of map")}</h3><div class="g-tips">${gMapGeneral(name).map(gTip).join("")}</div></section>
+    ${ch ? `<section><h3><img src="${UIC("procedural")}" alt="">${gt("Mudanças oficiais no mapa", "Official changes to the map")}</h3><ul class="gp-ch">${ch}</ul></section>` : ""}`);
+}
+
+/* killers e survivors: cartões e popups */
+function gKillerCard(k) {
+  const c = WCHARS.K[k.name] || {}, out = gDelisted(k.name), sum = gByFold(KSUM, k.name);
+  return `<article class="g-char click ${out ? "out" : ""}" data-gkiller="${esc(k.name)}" id="k-${gslug(k.name)}" tabindex="0"><header><img src="${esc(k.img)}" alt="" loading="lazy"><div><h4>${esc(kdn(k))}</h4><span class="faint">${esc(kpw(k) || k.power || "")}</span>
+      <div class="g-prices">${gPrice(c, out)}</div></div></header>
+    <div class="g-mchips">${c.speed ? `<span class="g-mini">${esc(gMetric(c.speed))}</span>` : ""}${c.tr ? `<span class="g-mini">TR ${esc(gMetric(c.tr))}</span>` : ""}${c.height ? `<span class="g-mini">${esc(gHeight(c.height))}</span>` : ""}</div>
+    ${sum ? `<p class="g-sum">${esc(gt(sum[0], sum[1]))}</p>` : ""}${out ? `<span class="g-out">${esc(out)}</span>` : ""}
+    <span class="g-more">${gt("Ver tudo sobre este killer", "See everything about this killer")} ›</span></article>`;
+}
+function gPerkFull(p) { return `<div class="gp-perk"><img src="${esc(p.img)}" alt=""><div><b>${esc(dn(p))}</b><div class="desc">${p.desc || ""}</div></div></div>`; }
+function gKillerPop(name) {
+  const k = killers.get(name) || DBD.killers.find((x) => fold(x.name) === fold(name));
+  if (!k) return;
+  const c = WCHARS.K[k.name] || {}, g = gKiller(k.name) || { with: [], vs: [] }, out = gDelisted(k.name), sum = gByFold(KSUM, k.name);
+  const perks = DBD.perks.filter((p) => p.owner === k.name);
+  gPop(`<header class="gp-head"><img class="gp-port" src="${esc(k.img)}" alt=""><div>
+      <span class="gp-kicker">${esc(k.realName || "")}${c.alias ? " · " + esc(c.alias) : ""}</span><h2>${esc(kdn(k))}</h2>
+      <div class="g-prices">${gPrice(c, out)}</div>${out ? `<span class="g-out">${esc(out)}</span>` : ""}
+      <div class="g-mchips">${gChip("killer", gt("Poder", "Power"), kpw(k) || k.power)}${gChip("movement", gt("Velocidade", "Speed"), gMetric(c.speed))}${gChip("terror", gt("Raio de terror", "Terror radius"), gMetric(c.tr))}${gChip("height", gt("Altura", "Height"), gHeight(c.height))}${gChip("slash", gt("Arma", "Weapon"), c.weapon)}${gChip("entity", gt("Reino", "Realm"), c.realm)}${gChip("shrine", gt("Capítulo", "Chapter"), c.dlc)}${gChip("procedural", gt("Lançamento", "Release"), c.released)}</div>
+      ${sum ? `<p class="g-sum big">${esc(gt(sum[0], sum[1]))}</p>` : ""}</div></header>
+    <div class="gp-cols">
+      <section><h3><img src="${UIC("killer")}" alt="">${gt("Como funciona o poder (texto oficial)", "How the power works (official text)")}</h3><div class="desc gp-power">${k.powerDesc || ""}</div></section>
+      <section><h3><img src="${UIC("chase")}" alt="">${gt("Dicas", "Tips")}</h3>
+        <h5 class="gp-h5 k">${gt("Jogando com", "Playing as")}</h5><ul class="gp-ul">${g.with.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+        <h5 class="gp-h5 s">${gt("Jogando contra", "Playing against")}</h5><ul class="gp-ul">${g.vs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>
+    </div>
+    ${perks.length ? `<section><h3><img src="${UIC("perks")}" alt="">${gt("Perks únicas (o P3 libera no Tier III para todos os killers)", "Unique perks (P3 unlocks them at Tier III for every killer)")}</h3><div class="gp-perks">${perks.map(gPerkFull).join("")}</div></section>` : ""}`);
+}
+function gSurvCard(s) {
+  const c = WCHARS.S[s.name] || {}, out = gDelisted(s.name), perks = perksOfChar(s.name), sum = gByFold(SSUM, s.name);
+  return `<article class="g-sv click ${out ? "out" : ""}" data-gsurv="${esc(s.name)}" tabindex="0"><img src="${esc(s.img)}" alt="" loading="lazy"><div><h4>${esc(s.name)}</h4>
+    ${c.role ? `<span class="faint">${esc(c.role)}</span>` : ""}<div class="g-prices">${gPrice(c, out)}</div>${out ? `<span class="g-out">${esc(out)}</span>` : ""}
+    ${perks.length ? gPerkChips(perks) : ""}${sum ? `<p class="g-sum">${esc(gt(sum[0], sum[1]))}</p>` : ""}<span class="g-more">${gt("Ver tudo", "See everything")} ›</span></div></article>`;
+}
+function gSurvPop(name) {
+  const s = ROSTER.survivors.find((x) => x.name === name);
+  if (!s) return;
+  const c = WCHARS.S[s.name] || {}, out = gDelisted(s.name), perks = perksOfChar(s.name), sum = gByFold(SSUM, s.name);
+  gPop(`<header class="gp-head"><img class="gp-port sv" src="${esc(s.img)}" alt=""><div>
+      <span class="gp-kicker">${esc(c.role || "Survivor")}</span><h2>${esc(s.name)}</h2>
+      <div class="g-prices">${gPrice(c, out)}</div>${out ? `<span class="g-out">${esc(out)}</span>` : ""}
+      <div class="g-mchips">${gChip("shrine", gt("Capítulo", "Chapter"), c.dlc || gt("Jogo base", "Base game"))}${gChip("procedural", gt("Lançamento", "Release"), c.released)}${gChip("movement", gt("Velocidade", "Speed"), gt("4,0 m/s (igual a todos)", "4.0 m/s (same as everyone)"))}</div>
+      ${sum ? `<p class="g-sum big">${esc(gt(sum[0], sum[1]))}</p>` : ""}</div></header>
+    <section><h3><img src="${UIC("perks")}" alt="">${gt("Perks únicas (texto oficial; o P3 libera no Tier III para todos os survivors)", "Unique perks (official text; P3 unlocks them at Tier III for every survivor)")}</h3><div class="gp-perks">${perks.map(gPerkFull).join("") || `<p class="g-lead">${gt("Perks ainda não estão nos dados.", "Perks are not in the data yet.")}</p>`}</div></section>
+    <section><h3><img src="${UIC("info")}" alt="">${gt("O que vale saber", "Worth knowing")}</h3><div class="g-tips">
+      <div class="g-tip"><b>${gt("Aparência não muda nada", "Looks change nothing")}</b><p>${gt("Todos os survivors têm o mesmo tamanho, velocidade e hitbox; o que muda são as perks e os sons de dor de cada um.", "All survivors have the same size, speed and hitbox; what changes are the perks and each one's pain sounds.")}</p></div>
+      <div class="g-tip"><b>${gt("Vale levar a P3?", "Worth taking to P3?")}</b><p>${gt("Só se você usa alguma das 3 perks acima em várias builds. Se for uma só, confira antes se ela aparece no Santuário dos Segredos.", "Only if you use one of the 3 perks above in several builds. If it's just one, first check whether it shows up at the Shrine of Secrets.")}</p></div>
+    </div></section>`);
+}
+/* popup com fundo desfocado: fecha no X, clicando fora ou com Esc */
+function gPop(html) {
+  gClose();
+  const v = document.createElement("div");
+  v.className = "gpop-veil no-tr";
+  v.innerHTML = `<div class="gpop" role="dialog" aria-modal="true"><button class="gpop-x" data-gclose aria-label="${gt("Fechar", "Close")}"><svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2 2 8" stroke="currentColor" stroke-width="1.4"/></svg>${gt("Fechar", "Close")}</button>${html}</div>`;
+  v.addEventListener("click", (e) => { if (e.target === v || e.target.closest("[data-gclose]")) gClose(); });
+  v.querySelectorAll("img[data-fb]").forEach((im) => im.addEventListener("error", () => { im.src = im.dataset.fb; im.classList.add("fb"); }, { once: true }));
+  document.body.appendChild(v);
+  v.querySelector(".gpop-x").focus();
+}
+function gClose() { document.querySelectorAll(".gpop-veil").forEach((x) => x.remove()); }
+window.addEventListener("keydown", (e) => {
+  if (!document.querySelector(".gpop-veil")) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); gClose(); }
+}, true);
+
 function gBody() {
   const t = ui.gtab;
-  if (t === "bp") return `<div class="g-notes">${GL.BP.notes.map((n) => `<p>${esc(n)}</p>`).join("")}</div>
+  const head = t === "bp" ? gBanner() : gStrip(t);
+  if (t === "bp") return head + `<div class="g-notes">${GL.BP.notes.map((n) => `<p>${esc(n)}</p>`).join("")}</div>
     <section class="g-sec"><h3><img src="${UIC("bp")}" alt="">${gt("Como chegar ao P3 mais rápido", "How to reach P3 faster")}</h3><div class="g-tips">${GL.BP_TIPS.map(gTip).join("")}</div></section>`;
-  if (t === "surv") return gGroups(GL.SURVIVOR);
-  if (t === "kill") return gGroups(GL.KILLER);
-  if (t === "numbers") return `<section class="g-sec"><div class="g-tips">${GL.NUMBERS.map(gTip).join("")}</div></section>`;
-  if (t === "effects") return `<section class="g-sec"><div class="g-tips">${GL.EFFECTS.map((e) => `<div class="g-tip g-eff"><img src="${UIC(e.k)}" alt=""><div><b>${esc(e.t)}</b><p>${esc(e.d)}</p></div></div>`).join("")}</div></section>`;
-  if (t === "recent") return `<section class="g-sec"><div class="g-tips">${GL.RECENT.map((r) => `<div class="g-tip"><b>${esc(r.v.includes("/") ? r.v : "Patch " + r.v)}</b><p>${esc(r.t)}</p></div>`).join("")}</div></section>`;
-  if (t === "sources") return `<section class="g-sec"><p class="g-lead">${gt(`Conferido em ${GL.GUIDE_DATE} nas fontes oficiais abaixo. Os textos das dicas são próprios; nomes, valores e mudanças vêm delas.`, `Checked on ${GL.GUIDE_DATE} against the official sources below. The tip texts are our own; names, values and changes come from them.`)}</p><div class="g-tips">${GL.SOURCES.map((s) => `<div class="g-tip"><b>${esc(s.n)}</b><p class="mono">${esc(s.u)}</p></div>`).join("")}</div></section>`;
-  if (t === "maps") return `<section class="g-sec"><h3><img src="${UIC("entity")}" alt="">${gt("Regras que valem para vários mapas", "Rules that apply to many maps")}</h3><div class="g-tips">${GL.MAPS_GENERAL.map(gTip).join("")}</div></section>`
-    + GL.MAPS.map((r) => `<section class="g-sec"><h3 class="g-realm">${esc(r.realm)}</h3><div class="g-maps">${r.maps.map(gMap).join("")}</div></section>`).join("");
-  if (t === "killers") return `<section class="g-sec"><div class="g-chars">${DBD.killers.map((k) => {
-    const g = gKiller(k.name) || { with: [], vs: [] };
-    const perks = DBD.perks.filter((p) => p.owner === k.name);
-    const out = GL.DELISTED[k.name];
-    return `<article class="g-char ${out ? "out" : ""}" id="k-${gslug(k.name)}"><header><img src="${esc(k.img)}" alt="" loading="lazy"><div><h4>${esc(kdn(k))}</h4><span class="faint">${esc(k.power || "")}</span>${out ? `<span class="g-out">${esc(out)}</span>` : ""}</div></header>
-      <div class="g-cols"><div><h5>${gt("Jogando com", "Playing as")}</h5><ul>${g.with.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
-      <div><h5>${gt("Jogando contra", "Playing against")}</h5><ul>${g.vs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>
-      ${perks.length ? `<div class="g-p3"><span>${gt("P3 libera para todos os killers:", "P3 unlocks for every killer:")}</span>${gPerkChips(perks)}</div>` : ""}</article>`;
-  }).join("")}</div></section>`;
-  if (t === "survivors") return `<section class="g-sec"><p class="g-lead">${gt("Todos os survivors têm o mesmo tamanho, velocidade e sons de corrida; a diferença real está nas 3 perks únicas, que o P3 libera no Tier III para todos os outros survivors.", "All survivors have the same size, speed and running sounds; the real difference is their 3 unique perks, which P3 unlocks at Tier III for every other survivor.")}</p><div class="g-svs">${ROSTER.survivors.map((c) => {
-    const perks = perksOfChar(c.name);
-    const out = GL.DELISTED[c.name];
-    return `<article class="g-sv ${out ? "out" : ""}"><img src="${esc(c.img)}" alt="" loading="lazy"><div><h4>${esc(c.name)}</h4>${out ? `<span class="g-out">${esc(out)}</span>` : ""}${perks.length ? gPerkChips(perks) : `<span class="faint">${gt("Perks ainda não estão nos dados.", "Perks are not in the data yet.")}</span>`}</div></article>`;
-  }).join("")}</div></section>`;
+  if (t === "surv") return head + gGroups(GL.SURVIVOR);
+  if (t === "kill") return head + gGroups(GL.KILLER);
+  if (t === "numbers") return head + `<section class="g-sec"><div class="g-tips">${GL.NUMBERS.map(gTip).join("")}</div></section>`;
+  if (t === "effects") return head + `<section class="g-sec"><div class="g-tips">${GL.EFFECTS.map((e) => `<div class="g-tip g-eff ${e.fix ? "bad" : ""}"><img src="${UIC(e.k)}" alt=""><div><b>${esc(e.t)}</b><p>${esc(e.d)}</p>${e.fix ? `<p class="g-fix"><b>${gt("Como remover", "How to remove")}</b>${esc(e.fix)}</p>` : ""}</div></div>`).join("")}</div></section>`;
+  if (t === "recent") return head + `<section class="g-sec"><div class="g-tips">${GL.RECENT.map((r) => `<div class="g-tip"><b>${esc(r.v.includes("/") ? r.v : "Patch " + r.v)}</b><p>${esc(r.t)}</p></div>`).join("")}</div></section>`;
+  if (t === "sources") return head + `<section class="g-sec"><p class="g-lead">${gt(`Conferido em ${GL.GUIDE_DATE} nas fontes oficiais abaixo. Os textos das dicas são próprios; nomes, valores, preços e mudanças vêm delas.`, `Checked on ${GL.GUIDE_DATE} against the official sources below. The tip texts are our own; names, values, prices and changes come from them.`)}</p><div class="g-tips">${GL.SOURCES.map((s) => `<div class="g-tip"><b>${esc(s.n)}</b><p class="mono">${esc(s.u)}</p></div>`).join("")}</div></section>`;
+  if (t === "maps") return head + `<section class="g-sec"><h3><img src="${UIC("entity")}" alt="">${gt("Regras que valem para vários mapas", "Rules that apply to many maps")}</h3><div class="g-tips">${GL.MAPS_GENERAL.map(gTip).join("")}</div></section>`
+    + GL.MAPS.map((r) => `<section class="g-sec"><h3 class="g-realm">${esc(r.realm)}</h3><div class="g-maps">${r.maps.map((m) => gMap(m, r.realm)).join("")}</div></section>`).join("");
+  if (t === "killers") return head + `<section class="g-sec"><div class="g-chars">${DBD.killers.map(gKillerCard).join("")}</div></section>`;
+  if (t === "survivors") return head + `<section class="g-sec"><div class="g-svs">${ROSTER.survivors.map(gSurvCard).join("")}</div></section>`;
   return "";
 }
 // busca: procura em todas as abas e mostra só o que bate
 function gSearch(q) {
   const f = fold(q), hit = (s) => fold(s).includes(f), out = [];
-  const add = (tab, title, text) => out.push({ tab, title, text });
+  const add = (tab, title, text, open) => out.push({ tab, title, text, open });
   for (const tp of GL.BP_TIPS) if (hit(tp.t + " " + tp.d)) add("bp", tp.t, tp.d);
   for (const [tab, groups] of [["surv", GL.SURVIVOR], ["kill", GL.KILLER]]) for (const g of groups) for (const tp of g.tips) if (hit(tp.t + " " + tp.d + " " + g.g)) add(tab, tp.t, tp.d);
   for (const tp of GL.NUMBERS) if (hit(tp.t + " " + tp.d)) add("numbers", tp.t, tp.d);
-  for (const e of GL.EFFECTS) if (hit(e.t + " " + e.d)) add("effects", e.t, e.d);
+  for (const e of GL.EFFECTS) if (hit(e.t + " " + e.d + " " + (e.fix || ""))) add("effects", e.t, e.d + (e.fix ? " " + gt("Como remover: ", "How to remove: ") + e.fix : ""));
   for (const tp of GL.MAPS_GENERAL) if (hit(tp.t + " " + tp.d)) add("maps", tp.t, tp.d);
-  for (const r of GL.MAPS) for (const m of r.maps) if (hit(r.realm + " " + m.n + " " + m.d.join(" "))) add("maps", m.n + " (" + r.realm + ")", m.d.join(" ").replace(/\b[SK]:\s*/g, ""));
-  for (const k of DBD.killers) { const g = gKiller(k.name); if (g && hit(k.name + " " + kdn(k) + " " + (k.power || "") + " " + g.with.join(" ") + " " + g.vs.join(" "))) add("killers", kdn(k), gt("Com: ", "As: ") + g.with.join(" ") + gt(" Contra: ", " Against: ") + g.vs.join(" ")); }
-  for (const c of ROSTER.survivors) { const ps = perksOfChar(c.name); if (hit(c.name + " " + ps.map((p) => p.name + " " + dn(p)).join(" "))) add("survivors", c.name, gt("P3 libera: ", "P3 unlocks: ") + ps.map(dn).join(", ")); }
+  for (const r of GL.MAPS) for (const m of r.maps) if (hit(r.realm + " " + m.n + " " + m.d.join(" "))) add("maps", m.n + " (" + r.realm + ")", m.d.join(" ").replace(/\b[SK]:\s*/g, ""), `data-gmap="${esc(m.n)}"`);
+  for (const k of DBD.killers) { const g = gKiller(k.name); if (g && hit(k.name + " " + kdn(k) + " " + (k.power || "") + " " + g.with.join(" ") + " " + g.vs.join(" "))) add("killers", kdn(k), gt("Com: ", "As: ") + g.with.join(" ") + gt(" Contra: ", " Against: ") + g.vs.join(" "), `data-gkiller="${esc(k.name)}"`); }
+  for (const c of ROSTER.survivors) { const ps = perksOfChar(c.name); if (hit(c.name + " " + ps.map((p) => p.name + " " + dn(p)).join(" "))) add("survivors", c.name, gt("P3 libera: ", "P3 unlocks: ") + ps.map(dn).join(", "), `data-gsurv="${esc(c.name)}"`); }
   for (const r of GL.RECENT) if (hit(r.v + " " + r.t)) add("recent", r.v.includes("/") ? r.v : "Patch " + r.v, r.t);
   const name = Object.fromEntries(G_TABS.map(([k, , l, le]) => [k, gt(l, le)]));
-  return out.length ? `<section class="g-sec"><p class="g-lead">${gt(`${out.length} resultado(s) para “${esc(q)}”.`, `${out.length} result(s) for “${esc(q)}”.`)}</p><div class="g-tips">${out.map((r) => `<div class="g-tip"><button class="g-tag" data-gjump="${r.tab}">${esc(name[r.tab])}</button><b>${esc(r.title)}</b><p>${esc(r.text)}</p></div>`).join("")}</div></section>`
+  return out.length ? `<section class="g-sec"><p class="g-lead">${gt(`${out.length} resultado(s) para “${esc(q)}”.`, `${out.length} result(s) for “${esc(q)}”.`)}</p><div class="g-tips">${out.map((r) => `<div class="g-tip ${r.open ? "click" : ""}" ${r.open || ""}><button class="g-tag" data-gjump="${r.tab}">${esc(name[r.tab])}</button><b>${esc(r.title)}</b><p>${esc(r.text)}</p>${r.open ? `<span class="g-more">${gt("Ver detalhes", "See details")} ›</span>` : ""}</div>`).join("")}</div></section>`
     : `<section class="g-sec"><p class="g-lead">${gt(`Nada encontrado para “${esc(q)}”.`, `Nothing found for “${esc(q)}”.`)}</p></section>`;
 }
 function renderInfoBody() {
@@ -527,7 +683,6 @@ function renderInfo() {
   $("#stage").innerHTML = `<div class="home guide fade no-tr"><div class="home-in">
     <h1><img class="h1-ic" src="${UIC("bloodpoints")}" alt="">${gt("Informações Gerais", "General Info")}${helpBtn("info")}</h1>
     <p class="lead">${gt(`Dicas práticas de quem joga muito, sem repetir as dicas da tela de carregamento. Conferidas nas fontes oficiais em ${GL.GUIDE_DATE}.`, `Practical tips from players who play a lot, without repeating the loading screen tips. Checked against the official sources on ${GL.GUIDE_DATE}.`)}</p>
-    ${gBanner()}
     <div class="g-bar"><div class="g-tabs" role="tablist">${G_TABS.map(([k, ic, l, le]) => `<button class="g-tab" data-gtab="${k}" role="tab"><img src="${UIC(ic)}" alt="">${gt(l, le)}</button>`).join("")}</div>
       <div class="search g-search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
         <input class="field" id="gsearch" placeholder="${gt("Buscar dica, mapa, killer, perk…", "Search tip, map, killer, perk…")}" value="${esc(ui.gq)}" spellcheck="false"></div></div>
@@ -2379,6 +2534,12 @@ document.addEventListener("click", async (ev) => {
   if (nav) { if (ui.view === "home") return; if (!(await confirmLeave())) return; ui.view = "home"; ui.role = null; ui.draft = null; ui.slot = null; return render(); }
   const role = t.closest("[data-role]");
   if (role) return setRole(role.dataset.role);
+  const gm = t.closest("[data-gmap]");
+  if (gm && !t.closest("[data-gjump]")) return gMapPop(gm.dataset.gmap);
+  const gk = t.closest("[data-gkiller]");
+  if (gk && !t.closest("[data-gjump]")) return gKillerPop(gk.dataset.gkiller);
+  const gs = t.closest("[data-gsurv]");
+  if (gs && !t.closest("[data-gjump]")) return gSurvPop(gs.dataset.gsurv);
   const gt = t.closest("[data-gtab]");
   if (gt) { ui.gtab = gt.dataset.gtab; ui.gq = ""; return renderInfo(); }
   const gj = t.closest("[data-gjump]");

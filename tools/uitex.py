@@ -32,7 +32,7 @@ ICONS = {
     "exit": "IconHelp_exitGates.png", "dying": "IconHelp_dying.png", "injured": "IconHelp_injured.png",
     "obsession": "IconHelp_obsession.png", "carry": "IconHelp_carrySurvivor.png", "skillchecks": "IconHelp_skillChecks.png",
     "unhook": "IconHelp_safeUnhook.png", "slash": "IconHelp_slashing.png", "altruism": "IconHelp_altruism.png",
-    "shrine": "IconHelp_shrineOfSecrets.png", "shards": "IconHelp_iridescentShards.png", "bp": "IconHelp_bloodpoints.png", "tldr": "IconHelp_tldr.png", "note": "IconHelp_note.png",
+    "shrine": "IconHelp_shrineOfSecrets.png", "shards": "IconHelp_iridescentShards.png", "bp": "IconHelp_bloodpoints.png", "auric": "IconHelp_auricCells.png", "tldr": "IconHelp_tldr.png", "note": "IconHelp_note.png",
     # aba Informações Gerais
     "prestige": "IconHelp_prestige.png", "basement": "IconHelp_basement.png", "sacrificed": "IconHelp_Sacrificed.png",
     "bleedout": "IconHelp_BleedOutDeath.png", "endgame": "IconHelp_endGame.png", "healthy": "IconHelp_healthy.png",

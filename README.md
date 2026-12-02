@@ -137,18 +137,22 @@ Se alguma peça for de um patch mais novo que os seus dados, ela fica vazia e o 
 
 Botão com o ícone de Bloodpoints na coluna da esquerda. Um guia do jogo com dicas práticas, sem repetir as dicas da tela de carregamento, conferido na wiki oficial e nas notas de patch oficiais.
 
-- **Bloodpoints até P3** no topo: o total para chegar a P1, P2 e P3 e quanto custa cada etapa, com o que cada prestígio libera.
+- **Bloodpoints até P3**: o total para chegar a P1, P2 e P3 e quanto custa cada etapa, com o que cada prestígio libera.
 - **Dicas de Survivor e de Killer** por situação: perseguição, geradores, ganchos, furtividade, fim de partida e erros comuns.
-- **Mapas**: todos os mapas em jogo, com a imagem oficial e uma dica para cada lado. Mapas aposentados junto com um capítulo licenciado ficam de fora.
-- **Cada Killer**: como jogar com ele e contra ele, e as perks que o P3 libera. Killers fora da loja aparecem marcados.
-- **Cada Survivor**: as 3 perks únicas que o P3 libera para todos.
-- **Efeitos de status, números úteis e mudanças recentes**, e uma busca que procura em tudo.
+- **Mapas**: todos os mapas em jogo, com a imagem oficial e uma dica para cada lado. Clique num mapa para abrir o contorno oficial com uma grade de 1 a 9 (1 = canto de cima à esquerda, 9 = canto de baixo à direita) e os marcos do mapa com o que cada um costuma ter: gerador, pallets, janelas, porão e armários. Mapas aposentados junto com um capítulo licenciado ficam de fora.
+- **Cada Killer**: clique para abrir a ficha com o preço na loja, o poder, velocidade, raio de terror, como jogar com ele e contra ele e as perks próprias. Killers fora da loja aparecem marcados.
+- **Cada Survivor**: a mesma ficha, com o preço na loja e as 3 perks únicas que o P3 libera para todos.
+- **Efeitos de status** com "Como remover" em cada efeito ruim, **números úteis**, **mudanças recentes** e uma busca que procura em tudo.
 
 ![Informações Gerais](docs/prints/20-informacoes.jpg)
 
 ![Mapas](docs/prints/21-mapas.jpg)
 
 ![Cada Killer](docs/prints/22-killers.jpg)
+
+![Mapa com a grade de 1 a 9](docs/prints/23-popup-mapa.jpg)
+
+![Ficha de um Killer](docs/prints/24-popup-killer.jpg)
 
 ## Conforto
 

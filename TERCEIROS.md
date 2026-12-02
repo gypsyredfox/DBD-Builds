@@ -20,3 +20,5 @@ Nenhuma destas imagens está no repositório nem no EXE: o programa as baixa na 
 | Numeração 1 a 9 sobre essa arte | xTakker | https://dbdtakker.com |
 
 As artes de Trickster's Delusion e Hartshorne Mall foram feitas para este programa, no estilo da arte do SamoelColt. Para a geometria, usam a vista oficial do mapa e plantas publicadas pela comunidade: Simy Callouts (https://www.simycalloutsdbd.com), Hens (https://hens333.com/callouts/) e C3_laTooth. A numeração do Hartshorne Mall segue o relógio do Hens, convertido para 1 a 9 pela tabela publicada em https://github.com/RaissonGitHub/dbd_maps.
+
+Dead Sands, The Underground Complex, Raccoon City Police Station, Fallen Refuge e Freddy Fazbear's Pizza usam a arte do SamoelColt (baixada, como acima) com uma numeração 1 a 9 feita para este programa, desenhada por cima da arte. A numeração vem das zonas do Hens (convertidas pela mesma tabela) e do Simy, levadas para a arte pelo contorno do mapa.

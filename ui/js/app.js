@@ -13,6 +13,7 @@ import WCHARS from "./chars.js";
 import MAPINFO from "./mapinfo.js";
 import OUTL from "./outlines.js";
 import MAPART from "./mapart.js";
+import NUMNOVOS from "./numpad_novos.js";
 import { I18N, tr, translateDom, watch, missing, untranslated } from "./i18n.js";
 import { realEffect, warningsOf, TAGS, tagsOf, encodeBuild, decodeBuild, checkUpdate, mergeExtra, itemResource, pendingTranslations, parseTranslations, quickCheck } from "./extras.js";
 
@@ -556,7 +557,7 @@ function gMapPop(name) {
   const arts = MAPART[name] || [];
   const artSec = arts.length ? `<section class="gp-art"><h3><img src="${UIC("killershack")}" alt="">${gt("Mapa e numeração 1-9", "Map and 1-9 callouts")}${helpBtn("mapnum")}</h3>
       ${arts.length > 1 ? `<div class="gp-arttabs">${arts.map((a, i) => `<button class="g-tab${i ? "" : " on"}" data-gart="${i}">${esc(a.c ? gt(...a.c) : `${i + 1}`)}</button>`).join("")}</div>` : ""}
-      <figure class="gp-artfig"><div class="gp-artbox"><span class="gp-load">${gt("Carregando a arte…", "Loading the art…")}</span><img alt="" hidden></div><figcaption class="gp-credit"></figcaption></figure>
+      <figure class="gp-artfig"><div class="gp-artbox"><span class="gp-load">${gt("Carregando a arte…", "Loading the art…")}</span><img alt="" hidden><div class="gp-nums" hidden></div></div><figcaption class="gp-credit"></figcaption></figure>
       <p class="gp-note">${gt("Numeração da comunidade no padrão do teclado numérico: 7-8-9 em cima, 4-5-6 no meio, 1-2-3 embaixo. O Shack fica embaixo (1-2-3) e o prédio principal em cima ou no centro. Ex.: “killer no 7”, “gerador do 3 em 80%”.", "Community callouts in numpad style: 7-8-9 at the top, 4-5-6 in the middle, 1-2-3 at the bottom. The Shack sits at the bottom (1-2-3) and the main building at the top or centre. E.g. “killer at 7”, “gen at 3 is 80%”.")}</p></section>` : "";
   const tips = m.d.map((x) => { const k = x.startsWith("K:"); return `<p><span class="g-who ${k ? "k" : "s"}">${k ? "Killer" : "Survivor"}</span>${esc(x.replace(/^[SK]:\s*/, "").replace(/^./, (c) => c.toUpperCase()))}</p>`; }).join("");
   const lms = lm.length ? lm.map((l) => `<div class="gp-lm"><h5>${esc(l.name)}${l.f.main ? `<span class="g-mini main">${gt("marco principal", "main landmark")}</span>` : ""}</h5><div class="gp-facts">${gFacts(l.f)}</div></div>`).join("")
@@ -587,19 +588,23 @@ const MAP_URL = { samoel: "https://raw.githubusercontent.com/LucaFontanot/dbd-ma
 const ART_CREDIT = {
   xtakker: ["Arte: SamoelColt · Numeração 1-9: xTakker (dbdtakker.com). Baixada na primeira vez e guardada para usar sem internet.", "Art: SamoelColt · 1-9 callouts: xTakker (dbdtakker.com). Downloaded the first time and kept for offline use."],
   samoel: ["Arte: SamoelColt. A comunidade ainda não publicou numeração 1-9 com o Shack embaixo para este mapa.", "Art: SamoelColt. The community hasn't published 1-9 callouts with the Shack at the bottom for this map yet."],
+  nova: ["Arte: SamoelColt. Numeração 1-9 com o Shack embaixo feita para o DBD Builds, pois a comunidade ainda não publicou uma para este mapa: zonas do Hens (convertidas pela tabela publicada em github.com/RaissonGitHub/dbd_maps) e do Simy, levadas para a arte pelo contorno do mapa.", "Art: SamoelColt. 1-9 callouts with the Shack at the bottom made for DBD Builds, since the community hasn't published any for this map: Hens' zones (converted with the table published at github.com/RaissonGitHub/dbd_maps) and Simy's, carried onto the art by the map's outline."],
   local: ["Arte feita para o DBD Builds no estilo do SamoelColt: marcos pela vista oficial e plantas da comunidade (Simy, Hens, C3_laTooth); numeração 1-9 com o Shack embaixo.", "Art made for DBD Builds in SamoelColt's style: landmarks from the official view and community plans (Simy, Hens, C3_laTooth); 1-9 callouts with the Shack at the bottom."],
 };
 let artSeq = 0;
 async function gArtLoad(pop, a) {
-  const box = pop.querySelector(".gp-artbox"), img = box.querySelector("img"), load = box.querySelector(".gp-load"), seq = ++artSeq;
+  const box = pop.querySelector(".gp-artbox"), img = box.querySelector("img"), load = box.querySelector(".gp-load"), nums = box.querySelector(".gp-nums"), seq = ++artSeq;
+  const nv = a.f === "nova" ? NUMNOVOS[a.k] : null;
   img.hidden = true;
+  nums.hidden = true;
+  nums.innerHTML = nv ? nv.n.map((n) => `<b style="left:${(n.x * 100).toFixed(2)}%;top:${(n.y * 100).toFixed(2)}%">${n.t}</b>`).join("") : "";
   load.hidden = false;
   load.textContent = gt("Carregando a arte…", "Loading the art…");
   pop.querySelector(".gp-credit").textContent = gt(...ART_CREDIT[a.f]);
   try {
-    const src = a.f === "local" ? a.p : invoke ? await invoke("map_art", { fonte: a.f, path: a.p }) : MAP_URL[a.f] + a.p.split("/").map(encodeURIComponent).join("/");
+    const src = a.f === "local" ? a.p : invoke ? await invoke("map_art", { fonte: nv ? "samoel" : a.f, path: a.p }) : MAP_URL[nv ? "samoel" : a.f] + a.p.split("/").map(encodeURIComponent).join("/");
     if (seq !== artSeq) return;
-    img.onload = () => { if (seq === artSeq) { img.hidden = false; load.hidden = true; } };
+    img.onload = () => { if (seq === artSeq) { img.hidden = false; load.hidden = true; nums.hidden = !nv; } };
     img.onerror = () => { if (seq === artSeq) load.textContent = gt("Não deu para abrir a arte. Confira a internet; o contorno oficial continua logo abaixo.", "Couldn't open the art. Check your internet; the official outline is just below."); };
     img.src = src;
   } catch {

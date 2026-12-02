@@ -876,3 +876,9 @@ label.set-row:hover { background: rgba(255, 255, 255, .04); }
 .gp-perk b { font-size: 14px; }
 .gp-perk .desc { font-size: 12.5px; line-height: 1.5; color: var(--ink-2); margin-top: 4px; }
 @media (max-width: 900px) { .gp-cols { grid-template-columns: 1fr; } .gp-head { flex-direction: column; padding-right: 0; } }
+
+/* numeração 1-9 desenhada sobre a arte do SamoelColt (mapas sem numeração da comunidade) */
+.gp-nums { position: absolute; inset: 0; pointer-events: none; }
+.gp-nums b { position: absolute; transform: translate(-50%, -50%); min-width: 1.7em; height: 1.7em; display: grid; place-items: center;
+  font: 700 clamp(11px, 1.6vw, 17px)/1 var(--font-ui, sans-serif); color: #fff; background: #191919; border: 2px solid #ebebeb; border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .55); }

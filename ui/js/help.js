@@ -567,7 +567,7 @@ export const HELP = {
         "<b>Variantes e andares</b>: quando o mapa tem mais de uma versão ou dois andares, os botões acima da arte trocam a imagem.",
         "<b>Créditos</b>: arte do SamoelColt e numeração do xTakker (dbdtakker.com). Trickster's Delusion e Hartshorne Mall ainda não têm arte deles: as artes desses dois foram feitas para o programa no mesmo estilo.",
         "<b>Sem internet</b>: a arte é baixada na primeira vez que você abre o mapa e fica guardada. Sem internet e sem cópia guardada, o contorno oficial continua logo abaixo.",
-        "Mapas em que a comunidade ainda não publicou a numeração com o Shack embaixo mostram só a arte.",
+        "Dead Sands, The Underground Complex, Raccoon City Police Station (Ala Leste e Ala Oeste, térreo e andar de cima), Fallen Refuge e Freddy Fazbear's Pizza não têm numeração publicada pela comunidade: a numeração deles foi feita aqui, com as zonas do Hens e do Simy levadas para a arte, e aparece em quadrados por cima dela.",
       ]),
       P("The callouts Survivor teams use to say where they are, on top of the map's isometric art.")
       + L([
@@ -576,7 +576,7 @@ export const HELP = {
         "<b>Variants and floors</b>: when a map has more than one version or two floors, the buttons above the art switch the image.",
         "<b>Credits</b>: art by SamoelColt and callouts by xTakker (dbdtakker.com). Trickster's Delusion and Hartshorne Mall don't have their art yet: those two were made for this app in the same style.",
         "<b>Offline</b>: the art is downloaded the first time you open the map and kept. With no internet and no saved copy, the official outline is still just below.",
-        "Maps where the community hasn't published callouts with the Shack at the bottom yet show only the art.",
+        "Dead Sands, The Underground Complex, Raccoon City Police Station (East and West Wing, lower and upper floor), Fallen Refuge and Freddy Fazbear's Pizza have no community callouts: theirs were made here from Hens' and Simy's zones carried onto the art, and show as squares on top of it.",
       ]),
     ],
   },

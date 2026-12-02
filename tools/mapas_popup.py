@@ -3,7 +3,7 @@
 Uso: python tools/mapas_popup.py
 - "xtakker": imagem do xTakker (arte do SamoelColt com os quadrados 1-9, convenção Shack embaixo), baixada pelo comando map_art.
 - "local": arte própria (Trickster's Delusion, Hartshorne Mall) em ui/img/mapas, já com a numeração no chão.
-- "samoel": só a arte do SamoelColt, quando a comunidade não tem numeração 1-9 na convenção Shack embaixo.
+- "nova": arte do SamoelColt baixada pelo map_art + numeração 1-9 de ui/js/numpad_novos.js desenhada por cima (mapas sem numeração da comunidade).
 Também copia as artes próprias (reduzidas) para ui/img/mapas.
 """
 import json
@@ -14,6 +14,11 @@ from PIL import Image
 R = Path(__file__).resolve().parent.parent
 V = (("Variante 1", "Variant 1"), ("Variante 2", "Variant 2"), ("Variante 3", "Variant 3"), ("Variante 4", "Variant 4"), ("Variante 5", "Variant 5"))
 BX, CM = ("Andar de baixo", "Lower floor"), ("Andar de cima", "Upper floor")
+
+
+def nv(*itens):
+    """arte do SamoelColt + numeração própria (tools/numpad_novos.py), desenhada por cima no popup"""
+    return [{"f": "nova", "p": p, "k": k, "c": c} for p, k, c in itens]
 
 
 def xt(*itens):
@@ -59,12 +64,14 @@ MAPAS = {
     "Toba Landing": xt(("Dvarka  Nostromo/Numpad/Toba landing.png", None)),
     "Nostromo Wreckage": xt(("Dvarka  Nostromo/Numpad/Nostromo wreckage.png", None)),
     # sem numeração da comunidade na convenção Shack embaixo: só a arte
-    "Dead Sands": [{"f": "samoel", "p": "Forsaken Boneyard/Dead Sands.jpg", "c": None}],
-    "The Underground Complex": [{"f": "samoel", "p": "Hawkins National Laboratory/The Underground Complex.jpg", "c": None}],
-    "Raccoon City Police Station": [{"f": "samoel", "p": "Raccoon City/Raccoon City Police Station (Lower Floor).jpg", "c": BX},
-                                    {"f": "samoel", "p": "Raccoon City/Raccoon City Police Station (Upper Floor).jpg", "c": CM}],
-    "Fallen Refuge": [{"f": "samoel", "p": "Withered Isle/Fallen Refuge.jpg", "c": None}],
-    "Freddy Fazbear's Pizza": [{"f": "samoel", "p": "Withered Isle/Freddy Fazbear's Pizza.jpg", "c": None}],
+    "Dead Sands": nv(("Forsaken Boneyard/Dead Sands.jpg", "dead-sands", None)),
+    "The Underground Complex": nv(("Hawkins National Laboratory/The Underground Complex.jpg", "underground", None)),
+    "Raccoon City Police Station": nv(("Raccoon City/Raccoon City Police Station (Lower Floor).jpg", "rpd-leste-baixo", ("Ala Leste · térreo", "East Wing · lower")),
+                                      ("Raccoon City/Raccoon City Police Station (Upper Floor).jpg", "rpd-leste-cima", ("Ala Leste · andar de cima", "East Wing · upper")),
+                                      ("Raccoon City/Raccoon City Police Station (Lower Floor).jpg", "rpd-oeste-baixo", ("Ala Oeste · térreo", "West Wing · lower")),
+                                      ("Raccoon City/Raccoon City Police Station (Upper Floor).jpg", "rpd-oeste-cima", ("Ala Oeste · andar de cima", "West Wing · upper"))),
+    "Fallen Refuge": nv(("Withered Isle/Fallen Refuge.jpg", "fallen-refuge", None)),
+    "Freddy Fazbear's Pizza": nv(("Withered Isle/Freddy Fazbear's Pizza.jpg", "freddy", None)),
     # artes próprias (estilo SamoelColt), numeração já no chão
     "Trickster's Delusion": [{"f": "local", "p": "img/mapas/tricksters-delusion.jpg", "c": None}],
     "Hartshorne Mall": [{"f": "local", "p": "img/mapas/hartshorne-mall.jpg", "c": CM}],

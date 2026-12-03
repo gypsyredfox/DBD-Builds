@@ -11,7 +11,6 @@ import * as GEN from "./guide_en.js";
 import { KSUM, SSUM } from "./guide_chars.js";
 import WCHARS from "./chars.js";
 import MAPINFO from "./mapinfo.js";
-import OUTL from "./outlines.js";
 import { I18N, tr, translateDom, watch, missing, untranslated } from "./i18n.js";
 import { realEffect, warningsOf, TAGS, tagsOf, encodeBuild, decodeBuild, checkUpdate, mergeExtra, itemResource, pendingTranslations, parseTranslations, quickCheck } from "./extras.js";
 
@@ -508,7 +507,7 @@ function gMap(m, realm) {
   const fb = "img/ui/killershack.webp", inf = gMapInfo(m.n), lm = inf.lm || [];
   const gens = lm.filter((l) => l.f.gen).length;
   return `<article class="g-map click" data-gmap="${esc(m.n)}" id="map-${gslug(m.n)}" tabindex="0"><img class="g-mapimg" src="img/maps/${gslug(m.n)}.webp" alt="" loading="lazy" data-fb="${fb}">
-    <div><h4>${esc(m.n)}</h4><div class="g-mchips">${inf.sqt ? `<span class="g-mini">${inf.sqt} sqT</span>` : ""}${lm.length ? `<span class="g-mini">${lm.length} ${gt(lm.length === 1 ? "marco" : "marcos", lm.length === 1 ? "landmark" : "landmarks")}</span>` : ""}${OUTL[m.n] ? `<span class="g-mini">${gt("contorno 1-9", "1-9 outline")}</span>` : ""}</div>
+    <div><h4>${esc(m.n)}</h4><div class="g-mchips">${inf.sqt ? `<span class="g-mini">${inf.sqt} sqT</span>` : ""}${lm.length ? `<span class="g-mini">${lm.length} ${gt(lm.length === 1 ? "marco" : "marcos", lm.length === 1 ? "landmark" : "landmarks")}</span>` : ""}</div>
     ${m.d.map((x) => { const k = x.startsWith("K:"); return `<p><span class="g-who ${k ? "k" : "s"}">${k ? "Killer" : "Survivor"}</span>${esc(x.replace(/^[SK]:\s*/, "").replace(/^./, (c) => c.toUpperCase()))}</p>`; }).join("")}
     <span class="g-more">${gt("Ver detalhes do mapa", "See map details")} ›</span></div></article>`;
 }
@@ -548,24 +547,17 @@ function gMapPop(name) {
   let realm = "", m = null;
   for (const r of GL.MAPS) for (const x of r.maps) if (x.n === name) { realm = r.realm; m = x; }
   if (!m) return;
-  const inf = gMapInfo(name), lm = inf.lm || [], ol = OUTL[name] || [];
-  const grid = (src, cap) => `<figure class="gp-ol"><div class="gp-olbox"><img src="img/maps/${esc(src)}" alt=""></div>${cap ? `<figcaption>${esc(cap)}</figcaption>` : ""}</figure>`;
-  const outl = ol.length ? grid(ol[0], ol[1] ? gt("Andar de baixo", "Lower floor") : "") + (ol[1] ? grid(ol[1], gt("Andar de cima", "Upper floor")) : "")
-    : `<p class="g-lead">${gt("A wiki oficial ainda não publicou o contorno deste mapa.", "The official wiki hasn't published this map's outline yet.")}</p>`;
+  const inf = gMapInfo(name), lm = inf.lm || [];
   const tips = m.d.map((x) => { const k = x.startsWith("K:"); return `<p><span class="g-who ${k ? "k" : "s"}">${k ? "Killer" : "Survivor"}</span>${esc(x.replace(/^[SK]:\s*/, "").replace(/^./, (c) => c.toUpperCase()))}</p>`; }).join("");
   const lms = lm.length ? lm.map((l) => `<div class="gp-lm"><h5>${esc(l.name)}${l.f.main ? `<span class="g-mini main">${gt("marco principal", "main landmark")}</span>` : ""}</h5><div class="gp-facts">${gFacts(l.f)}</div></div>`).join("")
     : `<p class="g-lead">${gt("A página oficial deste mapa não detalha os marcos.", "The official page of this map doesn't detail its landmarks.")}</p>`;
   const ch = (inf.ch || []).filter((c) => c.t.length).map((c) => `<li><b>${esc(c.p)}</b> ${c.t.map((x) => esc(gt(...G_CHG[x[0]])) + (x[0] === "size" && x[2] ? ` (${x[1]} → ${x[2]} sqT)` : "")).join(" · ")}</li>`).join("");
   gPop(`<header class="gp-head"><img class="gp-hero" src="img/maps/${gslug(name)}.webp" alt="" data-fb="img/ui/killershack.webp"><div>
       <span class="gp-kicker">${esc(realm)}</span><h2>${esc(name)}</h2>
-      <div class="g-mchips">${inf.sqt ? `<span class="g-mini">${inf.sqt} sqT</span>` : ""}${lm.length ? `<span class="g-mini">${lm.length} ${gt(lm.length === 1 ? "marco" : "marcos", lm.length === 1 ? "landmark" : "landmarks")}</span>` : ""}${inf.shack ? `<span class="g-mini">Killer Shack</span>` : ""}${ol[1] ? `<span class="g-mini">${gt("2 andares", "2 floors")}</span>` : ""}</div>
+      <div class="g-mchips">${inf.sqt ? `<span class="g-mini">${inf.sqt} sqT</span>` : ""}${lm.length ? `<span class="g-mini">${lm.length} ${gt(lm.length === 1 ? "marco" : "marcos", lm.length === 1 ? "landmark" : "landmarks")}</span>` : ""}${inf.shack ? `<span class="g-mini">Killer Shack</span>` : ""}</div>
       <div class="gp-tips">${tips}</div></div></header>
-    <div class="gp-cols">
-      <section><h3><img src="${UIC("entity")}" alt="">${gt("Contorno oficial", "Official outline")}</h3><div class="gp-ols">${outl}</div>
-        <p class="gp-note">${gt("Formato e medidas oficiais do mapa (wiki).", "The map's official shape and size (wiki).")}</p></section>
-      <section><h3><img src="${UIC("generators")}" alt="">${gt("Pontos importantes: onde nasce cada coisa", "Key points: where things spawn")}</h3>${lms}
-        <p class="gp-note">${gt("Fonte: páginas oficiais de cada mapa (wiki). “Pode” = depende do sorteio da partida.", "Source: each map's official page (wiki). “May” = depends on the trial's random layout.")}</p></section>
-    </div>
+    <section><h3><img src="${UIC("generators")}" alt="">${gt("Pontos importantes: onde nasce cada coisa", "Key points: where things spawn")}</h3>${lms}
+      <p class="gp-note">${gt("Fonte: páginas oficiais de cada mapa (wiki). “Pode” = depende do sorteio da partida.", "Source: each map's official page (wiki). “May” = depends on the trial's random layout.")}</p></section>
     <section><h3><img src="${UIC("info")}" alt="">${gt("Regras deste tipo de mapa", "Rules for this kind of map")}</h3><div class="g-tips">${gMapGeneral(name).map(gTip).join("")}</div></section>
     ${ch ? `<section><h3><img src="${UIC("procedural")}" alt="">${gt("Mudanças oficiais no mapa", "Official changes to the map")}</h3><ul class="gp-ch">${ch}</ul></section>` : ""}`);
 }

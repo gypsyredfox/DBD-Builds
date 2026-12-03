@@ -1,11 +1,11 @@
 """Lê da wiki oficial (deadbydaylight.wiki.gg) a página de cada mapa e extrai FATOS
 estruturados de cada marco (landmark): gerador, pallets, janelas, armários, baús,
 totens, ganchos, paredes quebráveis, porão, andares, entradas, quedas; tamanho (sqT)
-e mudanças de patch. Baixa também o contorno oficial do mapa (AltMapOutline_*).
+e mudanças de patch.
 Os textos mostrados no programa são montados a partir desses fatos (nada é copiado).
 
 Uso: python tools/mapinfo.py "<raiz>"
-Saída: ui/js/mapinfo.js e ui/img/maps/outline-<slug>.webp
+Saída: ui/js/mapinfo.js
 """
 import json
 import re
@@ -184,26 +184,6 @@ def size(w, realms):
     return realms.get(None)
 
 
-def outline(name, w):
-    m = re.search(r"File:(AltMapOutline_[^|\]\n]+\.png)", w)
-    if not m:
-        return None
-    fname = m.group(1).strip()
-    dst = ROOT / "ui" / "img" / "maps" / f"outline-{slug(name)}.webp"
-    if dst.exists():
-        return dst.name
-    try:
-        url = "https://deadbydaylight.wiki.gg/images/" + urllib.parse.quote(fname.replace(" ", "_"))
-        b = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60).read()
-        im = Image.open(BytesIO(b)).convert("RGBA")
-        im.thumbnail((720, 720), Image.LANCZOS)
-        im.save(dst, "WEBP", quality=88, method=6)
-        return dst.name
-    except Exception as e:
-        print("  sem contorno", name, e)
-        return None
-
-
 # tamanho atual de cada mapa (sqT) na página Realms
 rw = get({"action": "parse", "page": "Realms", "prop": "wikitext"})["parse"]["wikitext"]["*"]
 res = {}
@@ -214,9 +194,6 @@ for name in MAPS:
         continue
     w = d["parse"]["wikitext"]["*"]
     info = {"lm": landmarks(w), "ch": changes(w)}
-    o = outline(name, w)
-    if o:
-        info["outline"] = o
     # tamanho atual: o último "to X sqT" do histórico de mudanças da página do mapa
     sizes = re.findall(r"\bto\s+([\d\.]+)\s*sqT", plain(w))
     if sizes:
@@ -227,5 +204,4 @@ for name in MAPS:
     time.sleep(0.6)
 (ROOT / "ui" / "js" / "mapinfo.js").write_text("// gerado por tools/mapinfo.py: fatos da wiki oficial (textos montados no programa)\nexport default "
                                               + json.dumps(res, ensure_ascii=False) + ";\n", encoding="utf-8")
-print("mapas", len(res), "com contorno", sum(1 for v in res.values() if v.get("outline")),
-      "marcos", sum(len(v["lm"]) for v in res.values()))
+print("mapas", len(res), "marcos", sum(len(v["lm"]) for v in res.values()))

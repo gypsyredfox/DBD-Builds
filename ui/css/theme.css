@@ -908,3 +908,13 @@ label.set-row:hover { background: rgba(255, 255, 255, .04); }
 .ai-send { align-self: stretch; padding: 0 18px; border-radius: var(--r-md); font-weight: 600; color: var(--oxide-ink); background: var(--oxide); }
 .ai-send:disabled { opacity: .5; }
 .ai-thinking { color: var(--ink-3); font-style: italic; }
+.ai-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; }
+.ai-tile { display: block; }
+.ai-tile .tile { --s: 58px; }
+.ai-cardh { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 14px; color: var(--ink); }
+.ai-n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--oxide); color: var(--oxide-ink); font: 700 11px/1 var(--f-ui); }
+.ai-pn { cursor: pointer; } .ai-pn:hover { color: var(--oxide); }
+.ai-odesc { margin-top: 6px; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.ai-odesc ul { margin: 4px 0; padding-left: 18px; }
+.ai-ic { width: 58px; height: 58px; object-fit: contain; }
+.ai-msg .ai-card + .ai-card { margin-top: 8px; }

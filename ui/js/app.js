@@ -2885,7 +2885,7 @@ for (const t of ["mousedown", "dragstart", "wheel", "keydown", "blur"]) window.a
    Sistema especialista próprio (ai.js + ai_kb.js): roda dentro do programa, sem internet e sem outras IAs.
    A conversa fica salva em store.ai (perfis.json) e só some com "Resetar". */
 function aiEngine() {
-  if (!AI) AI = createAI(DBD, { guide: G, ksum: KSUM, dn, kdn: (k) => (k ? (LANG.names === "pt" && k.name_pt) || k.name : ""), owned: () => (store.owned && store.owned.perks) || [] });
+  if (!AI) AI = createAI(DBD, { guide: G, ksum: KSUM, dn, kdn: (k) => (k ? (LANG.names === "pt" && k.name_pt) || k.name : ""), owned: () => (store.owned && store.owned.perks) || [], tile: (kind, e) => tile(kind, e, 3), ktile: (k) => killerTile(k), descOf: (e) => e.desc });
   return AI;
 }
 function aiIsOpen() { const el = document.getElementById("aipanel"); return !!(el && el.classList.contains("open")); }
@@ -2956,7 +2956,7 @@ async function aiSend(text) {
   st.ctx = res.ctx || {};
   // a build de cada resposta fica guardada na mensagem, para "Criar perfil" funcionar mesmo depois de reabrir
   const msg = { who: "a", html: res.html, t: Date.now() };
-  if (res.ctx && res.ctx.last && res.ctx.last.type === "build" && /data-ai-make/.test(res.html)) msg.build = { role: res.ctx.last.req.role, killer: res.ctx.last.req.killer || null, perks: res.ctx.last.perks.slice() };
+  if (res.ctx && res.ctx.last && res.ctx.last.type === "build" && /data-ai-make/.test(res.html)) msg.build = { role: res.ctx.last.req.role, killer: (res.ctx.last.loadout && res.ctx.last.loadout.killer) || res.ctx.last.req.killer || null, perks: res.ctx.last.perks.slice(), lo: res.ctx.last.loadout || null };
   st.msgs.push(msg);
   if (st.msgs.length > 400) st.msgs.splice(0, st.msgs.length - 400);
   aiRenderLog();
@@ -2978,6 +2978,11 @@ async function aiMakeProfile(i) {
   p.name = (b.role === "K" ? "IA: killer" : "IA: survivor") + (b.killer ? " " + b.killer : "") + " " + new Date().toLocaleDateString("pt-BR");
   p.perks = b.perks.concat([null, null, null, null]).slice(0, 4);
   if (b.role === "K" && b.killer) p.killer = b.killer;
+  if (b.lo) {
+    if (b.role === "S" && b.lo.item) p.item = b.lo.item;
+    if (b.lo.addons) p.addons = b.lo.addons.concat([null, null]).slice(0, 2);
+    if (b.lo.offering) p.offering = b.lo.offering;
+  }
   p.tags = ["IA"];
   p.updated = Date.now();
   if (!(await confirmLeave())) return;

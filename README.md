@@ -152,6 +152,16 @@ Botão com o ícone de Bloodpoints na coluna da esquerda. Um guia do jogo com di
 
 ![Ficha de um Killer](docs/prints/24-popup-killer.jpg)
 
+## Assistente de builds e dúvidas
+
+Botão de balão de conversa na coluna da esquerda. Abre um painel de conversa que funciona dentro do programa, sem internet.
+
+- **Builds pedidas em palavras normais**: "melhor build anti gen para killer", "build de gen rush solo", "build anti gen porém com aura de sobreviventes", "build para Nurse sem hex". Ele escolhe as 4 perks pela função pedida, pela força de cada perk, pelo poder do killer, pelas combinações entre elas e pelos conflitos (duas perks de exaustão, vários Hex), e explica cada escolha, os pontos fracos e outras opções.
+- **Cenários exatos**: entende quando cada perk ativa (ao enganchar, em perseguição, no fim da partida...), o que ela faz (Exposed, Oblivious, regressão, bloqueio...) e de quem mostra a aura (killer, survivors, feridos, quem está curando, geradores, totens, baús, janelas...).
+- **Conversa com contexto**: "e sem hex?", "outra opção", "por que a terceira?", "troca Lithe por Sprint Burst", "e para a Huntress?", "e de survivor?".
+- **Perguntas**: o que uma perk faz, qual de duas perks é melhor, se duas perks combinam, quais perks fazem algo, como jogar com ou contra cada killer, estratégias (3-gen, slug, rodízio de ganchos, furtividade, gen rush), mecânicas e efeitos de status, mapas e Bloodpoints.
+- **Criar perfil com esta build** salva a build sugerida como perfil. A conversa fica salva; **Resetar** apaga o histórico.
+
 ## Conforto
 
 - Idioma: tudo em português (com os nomes oficiais do jogo em pt-BR), tudo em inglês, ou misto, com o idioma dos nomes e o das descrições escolhidos à parte.

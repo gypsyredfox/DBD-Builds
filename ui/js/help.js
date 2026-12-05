@@ -578,6 +578,30 @@ export const HELP = {
       ]),
     ],
   },
+  ai: {
+    t: ["IA do DBD Builds", "DBD Builds AI"],
+    b: [
+      P("Uma inteligência artificial própria do programa: roda inteira no seu computador, sem internet e sem usar outras IAs. Ela conhece todos os dados que o DBD Builds tem: as perks com o texto oficial, os killers e seus poderes, add-ons, itens, oferendas, mapas, efeitos de status, mecânicas e as dicas da aba Informações Gerais.")
+      + L([
+        "<b>Builds</b>: peça em palavras normais, como \"melhor build anti gen para killer\", \"build de gen rush solo\" ou \"build anti gen porém com aura de sobreviventes\". Ela escolhe as 4 perks pela função pedida, pela força de cada perk, pelo poder do killer, pelas combinações entre elas e pelos conflitos (por exemplo duas perks de exaustão), e explica o motivo de cada escolha.",
+        "<b>Cenários exatos</b>: ela lê o texto oficial de cada perk e sabe quando ativa (ao enganchar, em perseguição, no fim da partida...), o que faz (Exposed, Oblivious, regressão, bloqueio...) e de quem mostra aura (killer, survivors, feridos, quem está curando, geradores, totens, baús, janelas...).",
+        "<b>Continue a conversa</b>: \"e sem hex?\", \"outra opção\", \"por que a terceira?\", \"troca Lithe por Sprint Burst\", \"e para a Huntress?\", \"e de survivor?\". Ela lembra da pergunta anterior.",
+        "<b>Perguntas</b>: \"o que faz Dead Man's Switch?\", \"Pain Resonance ou Pop?\", \"Lithe e Sprint Burst combinam?\", \"quais perks mostram a aura do killer?\", \"como jogar contra o Legion\", \"estratégia de 3 gen\", \"o que é Hemorragia?\".",
+        "Clique no nome de uma perk ou killer na resposta para saber mais. <b>Criar perfil com esta build</b> salva a build como um perfil novo.",
+        "A conversa fica salva mesmo fechando o programa. <b>Resetar</b> apaga todo o histórico (os perfis não são afetados).",
+        "Enter envia; Shift+Enter quebra a linha; Esc fecha o painel.",
+      ]),
+      P("A homegrown artificial intelligence: it runs entirely on your computer, with no internet and no other AIs. It knows all the data DBD Builds has: perks with the official text, killers and their powers, add-ons, items, offerings, maps, status effects, mechanics and the General Info tips.")
+      + L([
+        "<b>Builds</b>: ask in plain words, such as \"best anti gen build for killer\" or \"gen rush build for solo\". It picks the 4 perks by the requested function, each perk's strength, the killer's power, synergies and conflicts, and explains every pick.",
+        "<b>Exact scenarios</b>: it reads each perk's official text and knows when it triggers, what it does and whose aura it reveals.",
+        "<b>Keep talking</b>: \"and without hex?\", \"another option\", \"why the third one?\", \"swap Lithe for Sprint Burst\". It remembers the previous question.",
+        "Click a perk or killer name to learn more. <b>Create profile with this build</b> saves it as a new profile.",
+        "The conversation is kept after closing the program. <b>Reset</b> erases the whole history (profiles are not affected).",
+        "Answers are written in Portuguese.",
+      ]),
+    ],
+  },
   update: {
     t: ["Atualizar dados do jogo", "Update game data"],
     b: [

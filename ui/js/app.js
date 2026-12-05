@@ -12,6 +12,7 @@ import { KSUM, SSUM } from "./guide_chars.js";
 import WCHARS from "./chars.js";
 import MAPINFO from "./mapinfo.js";
 import { I18N, tr, translateDom, watch, missing, untranslated } from "./i18n.js";
+import { createAI } from "./ai.js";
 import { realEffect, warningsOf, TAGS, tagsOf, encodeBuild, decodeBuild, checkUpdate, mergeExtra, itemResource, pendingTranslations, parseTranslations, quickCheck } from "./extras.js";
 
 const tauri = window.__TAURI__;
@@ -1755,6 +1756,8 @@ function mandatoryUpdate(r) {
 }
 
 const TOURICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20.6 11.4-2.9 6.3-6.3 2.9 2.9-6.3z" fill="currentColor"/><circle cx="16" cy="16" r="1.4" fill="#141417"/><path d="M16 2.5v3M16 26.5v3M2.5 16h3M26.5 16h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+const AIICON = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 8.5A3.5 3.5 0 0 1 9.5 5h13A3.5 3.5 0 0 1 26 8.5v9a3.5 3.5 0 0 1-3.5 3.5H14l-5.5 5v-5h0A2.5 2.5 0 0 1 6 18.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="11.5" cy="13" r="1.6" fill="currentColor"/><circle cx="16" cy="13" r="1.6" fill="currentColor"/><circle cx="20.5" cy="13" r="1.6" fill="currentColor"/></svg>`;
+let AI = null; // motor da IA (criado na primeira vez que o painel abre)
 /* ───────────── tour guiado ───────────── */
 // perfil de exemplo só em memória: nunca é salvo; o estado da tela volta ao sair
 const TOUR_ID = "__tour__";
@@ -1822,6 +1825,7 @@ function renderNav() {
     + `<span style="flex:1"></span>`
     + (ui.view === "build" ? b(`data-act="search"`, "loadout", "Pesquisar (Ctrl F)", false) : "")
     + b(`data-act="info"`, "bloodpoints", "Informações Gerais: dicas, mapas, killers e Bloodpoints até P3", ui.view === "info")
+    + `<button class="nv nv-svg nv-ai ${aiIsOpen() ? "on" : ""}" data-act="ai" title="IA do DBD Builds: pergunte qualquer coisa sobre o jogo" aria-label="IA do DBD Builds">${AIICON}</button>`
     + `<button class="nv nv-tour" data-act="tour" title="Tour pelo programa" aria-label="Tour pelo programa">${TOURICON}</button>`
     + b(`data-act="shrine"`, "shrine", "Santuário dos Segredos da semana", false)
     + (pendingTranslations(DBD).length ? b(`data-act="translations"`, "note", "Traduções pendentes", false).replace("</button>", `<span class="nv-badge">${pendingTranslations(DBD).length}</span></button>`) : "")
@@ -2602,6 +2606,7 @@ document.addEventListener("click", async (ev) => {
     if (a === "restore") return restoreBackup();
     if (a === "update") return updateData();
     if (a === "shrine") return openShrine();
+    if (a === "ai") return toggleAI();
     if (a === "info") return openInfo();
     if (a === "keys") return showKeys();
     if (a === "tour") return openTour();
@@ -2874,3 +2879,112 @@ document.addEventListener("mouseover", (ev) => {
   hov.timer = setTimeout(() => showHoverCard(slot), 220);
 });
 for (const t of ["mousedown", "dragstart", "wheel", "keydown", "blur"]) window.addEventListener(t, hideHoverCard, true);
+
+
+/* ───────────── IA do DBD Builds ─────────────
+   Sistema especialista próprio (ai.js + ai_kb.js): roda dentro do programa, sem internet e sem outras IAs.
+   A conversa fica salva em store.ai (perfis.json) e só some com "Resetar". */
+function aiEngine() {
+  if (!AI) AI = createAI(DBD, { guide: G, ksum: KSUM, dn, kdn: (k) => (k ? (LANG.names === "pt" && k.name_pt) || k.name : ""), owned: () => (store.owned && store.owned.perks) || [] });
+  return AI;
+}
+function aiIsOpen() { const el = document.getElementById("aipanel"); return !!(el && el.classList.contains("open")); }
+function aiState() { store.ai ||= { msgs: [], ctx: {} }; return store.ai; }
+function aiPanel() {
+  let el = document.getElementById("aipanel");
+  if (el) return el;
+  el = document.createElement("aside");
+  el.id = "aipanel"; el.className = "ai-panel"; el.setAttribute("aria-label", "IA do DBD Builds");
+  el.innerHTML = `<header class="ai-head"><span><span class="ai-title">IA do DBD Builds</span><br><span class="ai-sub">própria do programa, funciona sem internet</span></span><span class="sp"></span>${helpBtn("ai")}<button class="ai-reset" data-ai-reset>Resetar</button><button class="ai-x" data-ai-close aria-label="Fechar">×</button></header>
+    <div class="ai-log" id="ailog" aria-live="polite"></div>
+    <form class="ai-form" id="aiform"><textarea id="aiin" rows="2" placeholder="Pergunte: melhor build anti gen para killer, como jogar contra a Nurse, o que faz Lithe..." spellcheck="false"></textarea><button class="ai-send" type="submit">Enviar</button></form>`;
+  document.body.appendChild(el);
+  el.addEventListener("submit", (e) => { e.preventDefault(); aiSend(); });
+  el.querySelector("#aiin").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); aiSend(); }
+    if (e.key === "Escape") { e.stopPropagation(); closeAI(); }
+    e.stopPropagation(); // atalhos do programa não disparam enquanto digita
+  });
+  el.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t.closest("[data-ai-close]")) return closeAI();
+    if (t.closest("[data-ai-reset]")) return aiReset();
+    const help = t.closest("[data-help]");
+    if (help) return; // o "?" é tratado pelo clique global
+    const say = t.closest("[data-ai-say]");
+    if (say) return aiSend(say.dataset.aiSay);
+    const pk = t.closest("[data-ai-perk]");
+    if (pk) return aiSend("o que faz " + pk.dataset.aiPerk);
+    const kk = t.closest("[data-ai-killer]");
+    if (kk) return aiSend("como jogar de " + kk.dataset.aiKiller);
+    const mk = t.closest("[data-ai-make]");
+    if (mk) return aiMakeProfile(+mk.dataset.aiMake);
+  });
+  return el;
+}
+function aiRenderLog() {
+  const st = aiState();
+  const log = document.getElementById("ailog");
+  if (!log) return;
+  const hh = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+  const body = st.msgs.length ? st.msgs.map((m, i) => m.who === "u"
+    ? `<div class="ai-msg u">${esc(m.text)}<span class="ai-time">${hh(m.t)}</span></div>`
+    : `<div class="ai-msg a" data-mi="${i}">${m.html.replace(/data-ai-make="1"/g, `data-ai-make="${i}"`)}<span class="ai-time">${hh(m.t)}</span></div>`).join("")
+    : `<div class="ai-msg a">${aiEngine().greet()}</div>`;
+  log.innerHTML = body;
+  log.scrollTop = log.scrollHeight;
+}
+function openAI() {
+  const el = aiPanel();
+  aiRenderLog();
+  el.classList.add("open");
+  renderNav();
+  setTimeout(() => { const i = document.getElementById("aiin"); if (i) i.focus(); }, 60);
+}
+function closeAI() { const el = document.getElementById("aipanel"); if (el) el.classList.remove("open"); renderNav(); }
+function toggleAI() { aiIsOpen() ? closeAI() : openAI(); }
+async function aiSend(text) {
+  const inp = document.getElementById("aiin");
+  const q = String(text ?? (inp ? inp.value : "")).trim();
+  if (!q) return;
+  if (inp && text === undefined) inp.value = "";
+  const st = aiState();
+  st.msgs.push({ who: "u", text: q, t: Date.now() });
+  let res;
+  try { res = aiEngine().answer(q, st.ctx || {}); }
+  catch (e) { console.error(e); res = { html: `<p>Tive um problema ao responder essa pergunta (${esc(e.message || e)}). Tente escrever de outro jeito.</p>`, ctx: st.ctx }; }
+  st.ctx = res.ctx || {};
+  // a build de cada resposta fica guardada na mensagem, para "Criar perfil" funcionar mesmo depois de reabrir
+  const msg = { who: "a", html: res.html, t: Date.now() };
+  if (res.ctx && res.ctx.last && res.ctx.last.type === "build" && /data-ai-make/.test(res.html)) msg.build = { role: res.ctx.last.req.role, killer: res.ctx.last.req.killer || null, perks: res.ctx.last.perks.slice() };
+  st.msgs.push(msg);
+  if (st.msgs.length > 400) st.msgs.splice(0, st.msgs.length - 400);
+  aiRenderLog();
+  try { await saveStore(); } catch (e) { toast("Não consegui salvar a conversa: " + e); }
+}
+async function aiReset() {
+  const ok = await modal({ title: "Resetar a conversa", body: `<p class="dlg-text">Apaga todo o histórico de conversa com a IA. Os perfis de build não são afetados.</p>`, actions: [{ label: "Cancelar", cls: "ghost", value: () => false }, { label: "Resetar", cls: "primary", value: () => true }] });
+  if (!ok) return;
+  store.ai = { msgs: [], ctx: {} };
+  await saveStore();
+  aiRenderLog();
+  toast("Conversa com a IA resetada.");
+}
+async function aiMakeProfile(i) {
+  const m = aiState().msgs[i];
+  if (!m || !m.build) return toast("Não achei a build dessa resposta.");
+  const b = m.build;
+  const p = blank(b.role);
+  p.name = (b.role === "K" ? "IA: killer" : "IA: survivor") + (b.killer ? " " + b.killer : "") + " " + new Date().toLocaleDateString("pt-BR");
+  p.perks = b.perks.concat([null, null, null, null]).slice(0, 4);
+  if (b.role === "K" && b.killer) p.killer = b.killer;
+  p.tags = ["IA"];
+  p.updated = Date.now();
+  if (!(await confirmLeave())) return;
+  store.profiles.push(p);
+  await saveStore();
+  closeAI();
+  ui.draft = null;
+  await openProfile(p.id);
+  toast("Perfil criado com a build da IA.");
+}

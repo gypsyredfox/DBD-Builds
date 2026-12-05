@@ -3,6 +3,11 @@
 
 const strip = (h) => String(h || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 export const textOf = (e) => e.en || strip(e.desc);
+// frase de ambientação no fim ("..." — Personagem): não aparece em lugar nenhum do programa.
+// Formato da wiki (itálico cor de areia) e o de outras fontes (itálico com citação e travessão).
+const FLAV_A = /\s*(?:<p>\s*)?<i>\s*<span style="color:\s*#e7cda2;?">[\s\S]*?<\/span>\s*<\/i>\s*(?:<\/p>)?/gi;
+const FLAV_B = /\s*(?:<p>\s*)?<i>\s*(?:<span[^>]*>\s*)?["“][^<]{4,400}["”]\s*[—–-]\s*[^<]{1,80}(?:<\/span>\s*)?<\/i>\s*(?:<\/p>)?/gi;
+export const noFlavor = (h) => (typeof h === "string" ? h.replace(FLAV_A, "").replace(FLAV_B, "").replace(/(?:\s*<br\s*\/?>)+\s*$/i, "").trim() : h);
 const n1 = (v) => (Math.round(v * 10) / 10).toFixed(1).replace(".", ",");
 
 /* ───────────── 1. bônus em tempo real ───────────── */
@@ -169,7 +174,7 @@ export async function checkUpdate({ known, DBD, fetchText, fetchImage, progress,
       if (kind === "items" && v.type !== "item") continue;
       const isNew = !(id in known[kind]);
       if (isNew && names.has(normName(v.name))) continue; // já existe com outro id
-      const desc = fillText(v.description, v.tunables);
+      const desc = noFlavor(fillText(v.description, v.tunables));
       if (isNew) {
         progress(`Novo: ${v.name}`);
         const role = v.role === "killer" ? "K" : v.role === "survivor" ? "S" : "both";
@@ -202,7 +207,7 @@ export async function checkUpdate({ known, DBD, fetchText, fetchImage, progress,
     const pw = api.items[c.item] || {};
     const name = c.name.replace(/^The /, "");
     const pdesc = fillText(pw.description, pw.tunables);
-    extra.killers.push({ name, realName: "", power: pw.name || "", powerDesc: pdesc, powerDesc_en: pdesc, img: await icon(c.image, null), isNew: true,
+    extra.killers.push({ name, realName: "", power: pw.name || "", powerDesc: noFlavor(pdesc), powerDesc_en: noFlavor(pdesc), img: await icon(c.image, null), isNew: true,
       speed: tun.MaxWalkSpeed ? tun.MaxWalkSpeed / 100 : null, terror: tun.TerrorRadius ? tun.TerrorRadius / 100 : null, height: c.height, difficulty: c.difficulty });
     report.novos.push(`The ${name} (killer)`);
   }
@@ -220,7 +225,7 @@ export function mergeExtra(DBD, x) {
   for (const [kind, map] of Object.entries(x.changed || {})) {
     for (const e of DBD[kind] || []) {
       const c = map[e.name];
-      if (c) { e.en = strip(c.desc); e.desc = c.desc; e.desc_en = c.desc; e.changed = true; if (c.mods && c.mods.length) e.mods = c.mods; }
+      if (c) { c.desc = noFlavor(c.desc); e.en = strip(c.desc); e.desc = c.desc; e.desc_en = c.desc; e.changed = true; if (c.mods && c.mods.length) e.mods = c.mods; }
     }
   }
   // 13. traduções feitas depois (pt-BR) para o que chegou em inglês

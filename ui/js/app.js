@@ -13,6 +13,7 @@ import WCHARS from "./chars.js";
 import MAPINFO from "./mapinfo.js";
 import { I18N, tr, translateDom, watch, missing, untranslated } from "./i18n.js";
 import { createAI } from "./ai.js";
+import { noFlavor } from "./extras.js";
 import { realEffect, warningsOf, TAGS, tagsOf, encodeBuild, decodeBuild, checkUpdate, mergeExtra, itemResource, pendingTranslations, parseTranslations, quickCheck } from "./extras.js";
 
 const tauri = window.__TAURI__;
@@ -32,8 +33,7 @@ for (const [kind, ic] of [["perks", "perks"], ["items", "items"], ["addons", "ad
 }
 // sem frases de ambientação (citação em itálico cor de areia, "..." — Personagem) em nenhuma descrição do programa:
 // só ocupam espaço. Vale para os dados embutidos e para os baixados por "Atualizar dados do jogo".
-const FLAVOR_RE = /\s*(?:<p>\s*)?<i>\s*<span style="color:\s*#e7cda2;?">[\s\S]*?<\/span>\s*<\/i>\s*(?:<\/p>)?/gi;
-const noFlavor = (h) => (typeof h === "string" ? h.replace(FLAVOR_RE, "").replace(/(?:\s*<br\s*\/?>)+\s*$/i, "").trim() : h);
+// (noFlavor vem de extras.js: a mesma limpeza vale para os textos baixados por "Atualizar dados do jogo")
 for (const kind of ["perks", "items", "addons", "offerings"]) for (const e of DBD[kind]) { e.desc = noFlavor(e.desc); e.desc_en = noFlavor(e.desc_en); }
 for (const k of DBD.killers) { k.powerDesc = noFlavor(k.powerDesc); k.powerDesc_en = noFlavor(k.powerDesc_en); }
 // 8. idioma: guarda o texto pt-BR para alternar com o oficial em inglês

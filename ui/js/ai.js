@@ -534,7 +534,8 @@ export function createAI(DBD, env = {}) {
 
   /* ───────────── textos ───────────── */
   const tileOf = (kind, e) => (env.tile ? env.tile(kind, e) : `<img class="ai-ic" src="${esc(e.img)}" alt="">`);
-  const odesc = (e) => `<div class="desc ai-odesc">${(env.descOf ? env.descOf(e) : e.desc) || ""}</div>`;
+  const NOFLAV = /\s*(?:<p>\s*)?<i>\s*<span style="color:\s*#e7cda2;?">[\s\S]*?<\/span>\s*<\/i>\s*(?:<\/p>)?/gi;
+  const odesc = (e) => `<div class="desc ai-odesc">${String((env.descOf ? env.descOf(e) : e.desc) || "").replace(NOFLAV, "")}</div>`;
   const chip = (p) => `<span class="ai-chip" data-ai-perk="${esc(p.name)}"><img src="${esc(p.e.img)}" alt="">${esc(dn(p.e))}</span>`;
   const kchip = (k) => `<span class="ai-chip k" data-ai-killer="${esc(k.name)}"><img src="${esc(k.img)}" alt="">${esc(kdn(k))}</span>`;
   const firstSentences = (s, max = 260) => { const t = strip(s); if (t.length <= max) return t; const cut = t.slice(0, max); const i = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("; ")); return (i > 80 ? cut.slice(0, i + 1) : cut.replace(/\s+\S*$/, "") + "…"); };
@@ -738,6 +739,11 @@ export function createAI(DBD, env = {}) {
     return h ? `<p class="ai-sec">${lo.role === "K" ? "Killer, add-ons e oferenda" : "Item, add-ons e oferenda"}</p><div class="ai-build">${h}</div>` : "";
   }
 
+  // por que uma perk de fora da build também serviria
+  function altWhy(p, P) {
+    const hits = Object.entries(P.want).filter(([f]) => p.tags[f]).sort((a, b) => b[1] * p.tags[b[0]] - a[1] * p.tags[a[0]]).map(([f]) => fname(P.role, f));
+    return (hits.length ? `Também cobre ${listPt(hits.slice(0, 2))}` : "Boa troca para o mesmo estilo") + `; força: ${TIER_PT[Math.round(p.tier)] || "boa"}.`;
+  }
   function renderBuild(r, P, intro) {
     const { set } = r;
     let h = intro ? `<p>${intro}</p>` : "";
@@ -752,7 +758,7 @@ export function createAI(DBD, env = {}) {
     const weak = weakPoints(set, P);
     if (weak.length) h += `<p class="ai-sec">Pontos fracos</p><ul>${weak.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
     const alts = r.alts.slice(0, 4);
-    if (alts.length) h += `<p class="ai-sec">Outras boas opções</p><p>${alts.map(chip).join(" ")}</p>`;
+    if (alts.length) h += `<p class="ai-sec">Outras boas opções</p><div class="ai-build">${alts.map((p) => `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf("perks", p.e)}</span><div><div class="ai-cardh"><b class="ai-pn" data-ai-perk="${esc(p.name)}">${esc(dn(p.e))}</b></div><div class="ai-why">${esc(altWhy(p, P))}</div>${odesc(p.e)}</div></div></div>`).join("")}</div>`;
     h += `<div class="ai-acts"><button class="ai-btn" data-ai-make="1">Criar perfil com esta build</button></div>`;
     return h;
   }

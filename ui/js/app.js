@@ -30,6 +30,12 @@ async function saveExtra(x) {
 for (const [kind, ic] of [["perks", "perks"], ["items", "items"], ["addons", "addons"], ["offerings", "offerings"], ["killers", "killer"]]) {
   for (const e of DBD[kind]) if (!e.img) e.img = `img/ui/${ic}.webp`;
 }
+// sem frases de ambientação (citação em itálico cor de areia, "..." — Personagem) em nenhuma descrição do programa:
+// só ocupam espaço. Vale para os dados embutidos e para os baixados por "Atualizar dados do jogo".
+const FLAVOR_RE = /\s*(?:<p>\s*)?<i>\s*<span style="color:\s*#e7cda2;?">[\s\S]*?<\/span>\s*<\/i>\s*(?:<\/p>)?/gi;
+const noFlavor = (h) => (typeof h === "string" ? h.replace(FLAVOR_RE, "").replace(/(?:\s*<br\s*\/?>)+\s*$/i, "").trim() : h);
+for (const kind of ["perks", "items", "addons", "offerings"]) for (const e of DBD[kind]) { e.desc = noFlavor(e.desc); e.desc_en = noFlavor(e.desc_en); }
+for (const k of DBD.killers) { k.powerDesc = noFlavor(k.powerDesc); k.powerDesc_en = noFlavor(k.powerDesc_en); }
 // 8. idioma: guarda o texto pt-BR para alternar com o oficial em inglês
 for (const kind of ["perks", "items", "addons", "offerings"]) for (const e of DBD[kind]) e.desc_pt = e.desc;
 for (const k of DBD.killers) k.powerDesc_pt = k.powerDesc;
@@ -2929,7 +2935,7 @@ function aiRenderLog() {
   const hh = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
   const body = st.msgs.length ? st.msgs.map((m, i) => m.who === "u"
     ? `<div class="ai-msg u">${esc(m.text)}<span class="ai-time">${hh(m.t)}</span></div>`
-    : `<div class="ai-msg a" data-mi="${i}">${m.html.replace(/data-ai-make="1"/g, `data-ai-make="${i}"`)}<span class="ai-time">${hh(m.t)}</span></div>`).join("")
+    : `<div class="ai-msg a" data-mi="${i}">${noFlavor(m.html).replace(/data-ai-make="1"/g, `data-ai-make="${i}"`)}<span class="ai-time">${hh(m.t)}</span></div>`).join("")
     : `<div class="ai-msg a">${aiEngine().greet()}</div>`;
   log.innerHTML = body;
   log.scrollTop = log.scrollHeight;

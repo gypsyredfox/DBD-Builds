@@ -445,7 +445,7 @@ export const LEXICON = [
   [/anti ?(?:cura|heal)|impedir (?:a )?cura|dificult\w* (?:a )?cura|cura lenta|mangled|hemorragia|broken/, "antiheal", "K", 3],
   [/cura|curar|heal|medkit|kit medico/, "heal", "S", 2],
   [/auto ?cura|curar sozinh|self ?care|self ?heal|me curar|curar (?:a )?mim|se curar/, "selfheal", "S", 3],
-  [/exposed|exposto|um hit|1 hit|one ?hit|hit kill|insta ?down|derrubar (?:direto|de uma)/, "exposed", "K", 3],
+  [/exposed|exposto|um hit|1 hit|one ?hit|hit kill|insta ?down|derrubar (?:direto|de uma|com um golpe|com 1 golpe)|um golpe so/, "exposed", "K", 3],
   [/end ?game|fim de (?:jogo|partida)|final da partida|portoes|portao|exit gate|colapso/, "endgame", "", 3],
   [/stealth|furtiv|escondid|invisivel|undetectable|indetect|silencio|sem barulho|nao ser (?:visto|achado|encontrado)/, "stealth", "", 3],
   [/slug|chao|deixar no chao|derrubad/, "slug", "K", 3],

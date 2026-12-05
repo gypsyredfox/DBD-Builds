@@ -469,7 +469,7 @@ export function createAI(DBD, env = {}) {
       v += w * (Math.min(x, cap) + 0.15 * Math.max(0, x - cap)) * P.relevanceMul;
       if (P.required.includes(f) && x === 0) v -= 40; // pediu e a build não cobre: inaceitável
     }
-    for (const p of set) v += p.tier * P.tierW + P.bonus.get(p) ;
+    for (const p of set) v += p.tier * P.tierW + (P.bonus && P.bonus.has(p) ? P.bonus.get(p) : perkScore(p, P) - p.tier * P.tierW);
     const exh = set.filter((p) => p.tags.exh >= 3).length; if (exh > 1) v -= 25 * (exh - 1);
     const hex = set.filter((p) => p.hex).length; if (hex > 2) v -= 6 * (hex - 2); if (hex > 1 && !set.some((p) => fold(p.name) === "hex: undying") && hex >= 3) v -= 4;
     if (P.role === "K" && !set.some((p) => (p.tags.slow || 0) >= 2) && !P.noSlowOk) v -= 5; // killer sem nenhum atraso quase sempre sofre
@@ -947,6 +947,133 @@ export function createAI(DBD, env = {}) {
       }
     }
 
+    /* ───── perguntas sobre UMA parte (não refazem a build inteira) ───── */
+    const lastBuild = last && last.type === "build" ? last : null;
+    const lastSet = lastBuild ? lastBuild.perks.map((n) => perkBy.get(fold(n))).filter(Boolean) : [];
+    const swapBtn = (outP, inP) => `<button class="ai-btn ghost" data-ai-say="${esc(`troca ${outP.name} por ${inP.name}`)}">Trocar ${esc(dn(outP.e))} por ${esc(dn(inP.e))}</button>`;
+    const perkCard = (p, why, extra = "") => `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf("perks", p.e)}</span><div><div class="ai-cardh"><b class="ai-pn" data-ai-perk="${esc(p.name)}">${esc(dn(p.e))}</b> <span class="ai-mut">${esc(TIER_PT[Math.round(p.tier)] || "boa")}</span></div>${why ? `<div class="ai-why">${esc(why)}</div>` : ""}${odesc(p.e)}${extra ? `<div class="ai-acts">${extra}</div>` : ""}</div></div></div>`;
+    // na build atual, qual perk sairia para dar lugar a uma nova (a que faz a mesma coisa, senão a de menor valor)
+    function swapTarget(inP, fs, P) {
+      if (!lastSet.length || lastSet.includes(inP)) return null;
+      const same = lastSet.filter((p) => fs.some((f) => (p.tags[f] || 0) > 0)).sort((a, b) => perkScore(a, P) - perkScore(b, P));
+      if (same.length) return same[0];
+      return lastSet.slice().sort((a, b) => perkScore(a, P) - perkScore(b, P))[0];
+    }
+    const moreWords = /\b(outr[ao]s?|mais|alternativ\w*|opc(?:ao|oes)|op(?:ç|c)(?:ão|ões)|similar\w*|parecid\w*|semelhant\w*|equivalent\w*|substitut\w*|no lugar d[aoe]s?)\b/.test(q);
+    const perkWord = /\bperks?\b|\bopc(?:ao|oes)\b|\balternativ\w*/.test(q);
+    const askEval = /\b(avali\w*|nota|o que (?:voce )?acha|ta boa|esta boa|e boa|analis\w*|review|presta|vale a pena|funciona bem|e forte)\b/.test(q);
+
+    // ── avaliar uma build (4 perks digitadas ou "essa build") ──
+    if (askEval && (perkEnts.length >= 3 || (lastBuild && /\b(essa|esta|minha|a) build\b|\bela\b/.test(q) && perkEnts.length === 0))) {
+      const set = perkEnts.length >= 3 ? perkEnts.slice(0, 4) : lastSet;
+      const role = set[0].role;
+      if (set.some((p) => p.role !== role)) return out(`<p>Essa lista mistura perks de killer e de survivor: ${esc(set.filter((p) => p.role !== role).map((p) => dn(p.e)).join(", "))} ${role === "K" ? "é de survivor" : "é de killer"}. Mande as 4 perks de um lado só.</p>`);
+      // o que a build tenta fazer = suas funções mais fortes
+      const sum = {};
+      for (const p of set) for (const [f, w] of Object.entries(p.tags)) if (FUNCS[role][f]) sum[f] = (sum[f] || 0) + w;
+      const top = Object.entries(sum).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([f]) => f);
+      const want = Object.fromEntries(top.map((f, i) => [f, i === 0 ? 3 : 2]));
+      const P = makeParams({ role, want, order: top, c, killer: killerEnt ? killerEnt.ref : (lastBuild && lastBuild.req.killer ? killerBy.get(fold(lastBuild.req.killer)) : null), seed: raw });
+      const best = optimize(P);
+      const vMine = buildValue(set, P), vBest = Math.max(buildValue(best.set, P), vMine);
+      const nota = Math.max(1, Math.min(10, Math.round((vMine / vBest) * 10 * 10) / 10));
+      const pairs = syn.filter(([a, b]) => set.includes(a) && set.includes(b));
+      const issues = [];
+      if (set.filter((p) => p.tags.exh >= 3).length > 1) issues.push("Duas ou mais perks de exaustão: só uma funciona por vez.");
+      if (set.filter((p) => p.hex).length >= 2) issues.push(`${set.filter((p) => p.hex).length} perks Hex: cada totem apagado derruba uma delas.`);
+      if (new Set(set.map((p) => p.name)).size < set.length) issues.push("Perk repetida.");
+      // melhor troca única
+      let bestSwap = null;
+      for (const outP of set) for (const inP of best.cand.slice(0, 30)) {
+        if (set.includes(inP)) continue;
+        const v = buildValue(set.map((x) => (x === outP ? inP : x)), P);
+        if (v > vMine + 1.5 && (!bestSwap || v > bestSwap.v)) bestSwap = { outP, inP, v };
+      }
+      let h = `<p><b>Nota ${String(nota).replace(".", ",")} de 10</b> <span class="ai-mut">(comparada à melhor build possível para o mesmo objetivo)</span></p>`;
+      h += `<p>Ela é uma build de ${role === "K" ? "killer" : "survivor"} focada em <b>${esc(listPt(top.map((f) => fname(role, f))))}</b>.</p>`;
+      h += `<div class="ai-build">${set.map((p) => perkCard(p, whyPerk(p, P, set))).join("")}</div>`;
+      if (pairs.length) h += `<p class="ai-sec">Combinações que funcionam</p><ul>${pairs.map(([a, b, why]) => `<li>${esc(dn(a.e))} + ${esc(dn(b.e))}: ${esc(why)}</li>`).join("")}</ul>`;
+      const weak = issues.concat(weakPoints(set, P));
+      if (weak.length) h += `<p class="ai-sec">Problemas e pontos fracos</p><ul>${weak.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
+      if (bestSwap) h += `<p class="ai-sec">A troca que mais melhora</p><p>Tirar ${chip(bestSwap.outP)} e colocar ${chip(bestSwap.inP)}: ${esc(altWhy(bestSwap.inP, P))}</p>${perkCard(bestSwap.inP, "", "")}<div class="ai-acts"><button class="ai-btn" data-ai-say="${esc(`troca ${bestSwap.outP.name} por ${bestSwap.inP.name}`)}">Fazer essa troca</button></div>`;
+      else h += `<p>Não achei nenhuma troca de uma perk que melhore a build para esse objetivo: ela já está no ponto.</p>`;
+      const req = { role, want, order: top, c, killer: P.killer ? P.killer.name : null, include: set.map((p) => p.name), exclude: [], pinned: set.map((p) => p.name), seed: raw };
+      return out(h, { last: { type: "build", req, perks: set.map((p) => p.name), loadout: lastBuild ? lastBuild.loadout : null } });
+    }
+
+    // ── "o que usar no lugar da X?", "perks parecidas com X" ──
+    if (perkEnts.length === 1 && /\b(no lugar d[aoe]s?|substitut\w*|alternativ\w*|parecid\w*|similar\w*|semelhant\w*|equivalent\w*|troca\w* (?:a |o )?\w+ por (?:qual|o que)|em vez d[aoe])\b/.test(q)) {
+      const x = perkEnts[0];
+      const fs = Object.entries(x.tags).filter(([f, w]) => w >= 2 && (FUNCS[x.role][f] || FACETS[f])).map(([f]) => f);
+      const P = makeParams({ role: x.role, want: Object.fromEntries(fs.map((f) => [f, 3])), order: fs, c, killer: lastBuild && lastBuild.req.killer ? killerBy.get(fold(lastBuild.req.killer)) : null });
+      let lst = perks.filter((p) => p.role === x.role && p !== x && !lastSet.includes(p)).map((p) => {
+        let s = 0; for (const f of fs) s += Math.min(x.tags[f] || 0, p.tags[f] || 0); return { p, s: s * 2 + p.tier };
+      }).filter((o) => o.s > 3).sort((a, b) => b.s - a.s).slice(0, 6).map((o) => o.p);
+      if (c.noHex) lst = lst.filter((p) => !p.hex);
+      if (!lst.length) return out(`<p>Nenhuma perk faz o mesmo que ${chip(x)}: ela é única. Para substituir, peça o que você quer que a vaga faça (por exemplo "outra perk de aura").</p>`);
+      const inBuild = lastSet.includes(x);
+      return out(`<p>Perks que fazem algo parecido com ${chip(x)} (${esc(listPt(fs.slice(0, 3).map((f) => fname(x.role, f))))}):</p><div class="ai-build">${lst.map((p) => perkCard(p, altWhy(p, P), inBuild ? swapBtn(x, p) : "")).join("")}</div>`, { last: lastBuild || { type: "entity", kind: "perk", name: x.name } });
+    }
+
+    // ── "outras perks de exposed", "mais opções de aura", "quais outras perks de anti-túnel" ──
+    {
+      const justMore = /^ (mais|mais opcoes|mais perks|mostra mais|outras|e mais|continua|proxima|proximas|mais umas?) $/.test(q) && ctx.moreFuncs;
+      const fsAsked = justMore ? ctx.moreFuncs : order.filter((f) => validFor(lastBuild ? lastBuild.req.role : role0 || guessRoleFromFuncs(order) || "K", f));
+      if (justMore || (moreWords && (perkWord || /\bde\b/.test(q)) && fsAsked.length && !/\bbuild\b/.test(q))) {
+        const role = justMore && ctx.moreRole ? ctx.moreRole : role0 || (lastBuild ? lastBuild.req.role : guessRoleFromFuncs(order) || "K");
+        const useBuild = lastBuild && lastBuild.req.role === role;
+        const P = makeParams({ ...(useBuild ? lastBuild.req : { role, want: Object.fromEntries(fsAsked.map((f) => [f, 3])), order: fsAsked, c }), killer: lastBuild && lastBuild.req.killer ? killerBy.get(fold(lastBuild.req.killer)) : null });
+        const shown = new Set((justMore ? ctx.shownPerks || [] : []).concat(useBuild ? lastSet.map((p) => p.name) : []));
+        let lst = perks.filter((p) => p.role === role && fsAsked.some((f) => (p.tags[f] || 0) >= (f.includes(":") ? 1 : 2)) && !shown.has(p.name));
+        if (c.noHex || (P.noHex)) lst = lst.filter((p) => !p.hex);
+        if (c.noExh || P.noExh) lst = lst.filter((p) => !(p.tags.exh >= 3));
+        lst.sort((a, b) => fsAsked.reduce((t, f) => t + (b.tags[f] || 0) - (a.tags[f] || 0), 0) * 2 + (b.tier - a.tier) * 1.5);
+        const title = listPt(fsAsked.map((f) => fname(role, f)));
+        if (!lst.length) return out(`<p>Não sobrou nenhuma outra perk de ${role === "K" ? "killer" : "survivor"} para <b>${esc(title)}</b> além das que já mostrei.</p>`);
+        const page = lst.slice(0, 6);
+        const inBuild = useBuild ? lastSet.filter((p) => fsAsked.some((f) => (p.tags[f] || 0) > 0)) : [];
+        let h = `<p>${page.length === lst.length ? "As" : "Mais"} ${page.length} perk${page.length > 1 ? "s" : ""} de ${role === "K" ? "killer" : "survivor"} para <b>${esc(title)}</b>${useBuild ? `, fora as da sua build${inBuild.length ? ` (${esc(inBuild.map((p) => dn(p.e)).join(", "))})` : ""}` : ""}:</p>`;
+        h += `<div class="ai-build">${page.map((p) => { const t = useBuild ? swapTarget(p, fsAsked, P) : null; return perkCard(p, altWhy(p, P), t ? swapBtn(t, p) : ""); }).join("")}</div>`;
+        if (lst.length > page.length) h += `<p class="ai-mut">Ainda há ${lst.length - page.length}. Peça "mais" para ver.</p>`;
+        return out(h, { last: lastBuild || ctx.last, shownPerks: [...shown, ...page.map((p) => p.name)], moreFuncs: fsAsked, moreRole: role });
+      }
+    }
+
+    // ── "e o item?", "outros add-ons", "qual oferenda" para a build atual ──
+    if (lastBuild && /\b(item|itens|add ?-?ons?|addons?|complementos?|oferendas?|offering)\b/.test(q) && !/\bbuild\b/.test(q) && !perkEnts.length && !killerEnt) {
+      const P = makeParams({ ...lastBuild.req, killer: lastBuild.req.killer ? killerBy.get(fold(lastBuild.req.killer)) : null });
+      const role = P.role;
+      const gearCard = (kind, g, label) => `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf(kind, g.e)}</span><div><div class="ai-cardh"><b>${esc(dn(g.e))}</b> <span class="ai-mut">${esc(label)} · ${esc(g.e.rarity || "")}</span></div><div class="ai-why">${esc(goalWhy(g.hits, role, "forte para esse estilo"))}.</div>${odesc(g.e)}</div></div></div>`;
+      let h = "";
+      const wantItem = /\b(item|itens)\b/.test(q), wantAdd = /\b(add ?-?ons?|addons?|complementos?)\b/.test(q), wantOff = /\b(oferendas?|offering)\b/.test(q);
+      const lo = lastBuild.loadout || {};
+      if (role === "S" && (wantItem || wantAdd)) {
+        const it0 = pickItem(P);
+        const cat = it0 ? it0.item.category : "Med-Kits";
+        if (wantItem) {
+          const items = DBD.items.filter((x) => x.category === cat && !isEvent(x)).map((x) => scoreGear(x, P)).sort((a, b) => b.s - a.s).slice(0, 3);
+          h += `<p class="ai-sec">Itens para essa build</p><div class="ai-build">${items.map((g) => gearCard("items", g, "item")).join("")}</div>`;
+        }
+        if (wantAdd) {
+          const adds = DBD.addons.filter((a) => a.role === "S" && a.category === cat && !isEvent(a)).map((a) => scoreGear(a, P)).sort((a, b) => b.s - a.s).slice(0, 5);
+          h += `<p class="ai-sec">Add-ons para ${esc(it0 ? dn(it0.item) : "o item")}</p><div class="ai-build">${adds.map((g) => gearCard("addons", g, "add-on")).join("")}</div>`;
+        }
+      }
+      if (role === "K" && (wantAdd || wantItem)) {
+        const k = lo.killer ? killerBy.get(fold(lo.killer)) : P.killer || (pickKiller(P) || {}).k;
+        if (k) {
+          const adds = DBD.addons.filter((a) => a.role === "K" && fold(a.killer) === fold(k.name) && !isEvent(a)).map((a) => scoreGear(a, P)).sort((a, b) => b.s - a.s).slice(0, 5);
+          h += `<p class="ai-sec">Add-ons de ${esc(kdn(k))} para essa build</p><div class="ai-build">${adds.map((g) => gearCard("addons", g, "add-on")).join("")}</div>`;
+          if (wantItem) h = `<p>Killer não usa item; o equivalente são os add-ons do poder.</p>` + h;
+        }
+      }
+      if (wantOff) {
+        const o = pickOffering(P);
+        if (o) h += `<p class="ai-sec">Oferenda</p><div class="ai-build">${gearCard("offerings", { e: o.e, hits: [] }, "oferenda").replace(/<div class="ai-why">[^<]*<\/div>/, `<div class="ai-why">${esc(o.why)}.</div>`)}</div>`;
+      }
+      if (h) return out(h, { last: lastBuild });
+    }
+
     // ── "X e Y combinam?" ──
     if (perkEnts.length === 2 && /\b(combina\w*|sinergia|junt[oa]s?|funciona\w* (?:junt|bem)|da certo|casa\w* bem|vale usar as duas|usar as duas)\b/.test(q)) {
       const [a, b] = perkEnts;
@@ -990,7 +1117,7 @@ export function createAI(DBD, env = {}) {
         lst.sort((a, b) => fs.reduce((t, f) => t + (b.tags[f] || 0) - (a.tags[f] || 0), 0) * 2 + (b.tier - a.tier) * 1.5);
         const title = listPt(fs.map((f) => fname(role, f)));
         if (!lst.length) return out(`<p>Nenhuma perk de ${role === "K" ? "killer" : "survivor"} junta ${esc(title)} numa perk só. Peça uma build com essas funções que eu combino perks diferentes para cobrir tudo.</p>`);
-        return out(`<p>${lst.length} perk${lst.length > 1 ? "s" : ""} de ${role === "K" ? "killer" : "survivor"} para <b>${esc(title)}</b>${lst.length > 15 ? " (as 15 mais fortes)" : ""}:</p><ul>${lst.slice(0, 15).map((p) => `<li>${chip(p)} <span class="ai-mut">${esc(TIER_PT[Math.round(p.tier)])}</span> ${esc(firstSentences(p.desc, 170))}</li>`).join("")}</ul>`, { last: { type: "list", role, f: fs[0] } });
+        return out(`<p>${lst.length} perk${lst.length > 1 ? "s" : ""} de ${role === "K" ? "killer" : "survivor"} para <b>${esc(title)}</b>${lst.length > 15 ? " (as 15 mais fortes)" : ""}:</p><ul>${lst.slice(0, 15).map((p) => `<li>${chip(p)} <span class="ai-mut">${esc(TIER_PT[Math.round(p.tier)])}</span> ${esc(firstSentences(p.desc, 170))}</li>`).join("")}</ul>`, { last: { type: "list", role, f: fs[0] }, moreFuncs: fs, moreRole: role, shownPerks: lst.slice(0, 15).map((p) => p.name) });
       }
     }
     // ── comparação: "X ou Y", "X vs Y", "diferença entre X e Y" ──
@@ -1027,7 +1154,7 @@ export function createAI(DBD, env = {}) {
     // ── glossário e mecânicas: "o que é X" ──
     const isWhat = /\b(o que (?:e|faz|significa|sao|quer dizer)|faz o que|que e|significa|explica\w*|como funciona\w*|para que serve|pra que serve|serve pra\w*|what is|whats|definicao|detalh\w*)\b/.test(q);
     const gl = GLOSSARY.find((g) => g.k.some((k) => q.includes(" " + fold(k) + " ")));
-    const followEarly = last && last.type === "build" && /^ (e|agora|mas|so que|porem|sem|com|outra|tira\w*|troca\w*) /.test(q);
+    const followEarly = (ctx.moreFuncs && /^ (mais|mais opcoes|mais perks|mostra mais|outras|e mais|continua|proxima|proximas|mais umas?) $/.test(q)) || last && last.type === "build" && /^ (e|agora|mas|so que|porem|sem|com|outra|tira\w*|troca\w*) /.test(q);
     if (gl && !followEarly && !(buildWordsEarly && !isWhat) && (isWhat || (words.length <= 3 && !perkEnts.length && !killerEnt)) && !perkEnts.length) {
       return out(`<p><b>${esc(gl.t)}</b></p><p>${esc(gl.d)}</p>`);
     }

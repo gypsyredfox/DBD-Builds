@@ -537,6 +537,10 @@ export function createAI(DBD, env = {}) {
   const NOFLAV = /\s*(?:<p>\s*)?<i>\s*<span style="color:\s*#e7cda2;?">[\s\S]*?<\/span>\s*<\/i>\s*(?:<\/p>)?/gi;
   const odesc = (e) => `<div class="desc ai-odesc">${String((env.descOf ? env.descOf(e) : e.desc) || "").replace(NOFLAV, "")}</div>`;
   const chip = (p) => `<span class="ai-chip" data-ai-perk="${esc(p.name)}"><img src="${esc(p.e.img)}" alt="">${esc(dn(p.e))}</span>`;
+  const ownerName = (o) => { const k = o ? killerBy.get(fold(o)) : null; return k ? kdn(k) : o || ""; };
+  // "de A Artista" vira "da Artista"; "de O Palhaço" vira "do Palhaço"
+  const deOwner = (n) => /^A /.test(n) ? "da " + n.slice(2) : /^O /.test(n) ? "do " + n.slice(2) : /^As /.test(n) ? "das " + n.slice(3) : /^Os /.test(n) ? "dos " + n.slice(3) : "de " + n;
+  const ownerTag = (p) => `<span class="ai-owner">${p.e.owner ? esc(deOwner(ownerName(p.e.owner))) : "perk geral"}</span>`;
   const kchip = (k) => `<span class="ai-chip k" data-ai-killer="${esc(k.name)}"><img src="${esc(k.img)}" alt="">${esc(kdn(k))}</span>`;
   const firstSentences = (s, max = 260) => { const t = strip(s); if (t.length <= max) return t; const cut = t.slice(0, max); const i = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("; ")); return (i > 80 ? cut.slice(0, i + 1) : cut.replace(/\s+\S*$/, "") + "…"); };
   const fname = (role, f) => FACETS[f] || (FUNCS[role][f] || FUNCS.K[f] || FUNCS.S[f] || { pt: f }).pt;
@@ -747,7 +751,7 @@ export function createAI(DBD, env = {}) {
   function renderBuild(r, P, intro) {
     const { set } = r;
     let h = intro ? `<p>${intro}</p>` : "";
-    h += `<div class="ai-build">${set.map((p, i) => `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf("perks", p.e)}</span><div><div class="ai-cardh"><span class="ai-n">${i + 1}</span> <b class="ai-pn" data-ai-perk="${esc(p.name)}">${esc(dn(p.e))}</b></div><div class="ai-why">${esc(whyPerk(p, P, set))}</div>${odesc(p.e)}</div></div></div>`).join("")}</div>`;
+    h += `<div class="ai-build">${set.map((p, i) => `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf("perks", p.e)}</span><div><div class="ai-cardh"><span class="ai-n">${i + 1}</span> <b class="ai-pn" data-ai-perk="${esc(p.name)}">${esc(dn(p.e))}</b>${ownerTag(p)}</div><div class="ai-why">${esc(whyPerk(p, P, set))}</div>${odesc(p.e)}</div></div></div>`).join("")}</div>`;
     const lo = buildLoadout(P, set);
     r.loadout = lo;
     h += renderLoadout(lo);
@@ -758,7 +762,7 @@ export function createAI(DBD, env = {}) {
     const weak = weakPoints(set, P);
     if (weak.length) h += `<p class="ai-sec">Pontos fracos</p><ul>${weak.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
     const alts = r.alts.slice(0, 4);
-    if (alts.length) h += `<p class="ai-sec">Outras boas opções</p><div class="ai-build">${alts.map((p) => `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf("perks", p.e)}</span><div><div class="ai-cardh"><b class="ai-pn" data-ai-perk="${esc(p.name)}">${esc(dn(p.e))}</b></div><div class="ai-why">${esc(altWhy(p, P))}</div>${odesc(p.e)}</div></div></div>`).join("")}</div>`;
+    if (alts.length) h += `<p class="ai-sec">Outras boas opções</p><div class="ai-build">${alts.map((p) => `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf("perks", p.e)}</span><div><div class="ai-cardh"><b class="ai-pn" data-ai-perk="${esc(p.name)}">${esc(dn(p.e))}</b>${ownerTag(p)}</div><div class="ai-why">${esc(altWhy(p, P))}</div>${odesc(p.e)}</div></div></div>`).join("")}</div>`;
     h += `<div class="ai-acts"><button class="ai-btn" data-ai-make="1">Criar perfil com esta build</button></div>`;
     return h;
   }
@@ -815,13 +819,13 @@ export function createAI(DBD, env = {}) {
   }
   function perkInfo(p) {
     const funcs = Object.entries(p.tags).filter(([, w]) => w >= 2).map(([f]) => fname(p.role, f));
-    let h = `<div class="ai-card"><span class="ai-tile">${tileOf("perks", p.e)}</span><div><div class="ai-cardh"><b>${esc(dn(p.e))}</b> <span class="ai-mut">perk de ${p.role === "K" ? "killer" : "survivor"}${p.e.owner ? ", de " + esc(p.e.owner) : ", geral"}</span></div>${odesc(p.e)}</div></div>`;
+    let h = `<div class="ai-card"><span class="ai-tile">${tileOf("perks", p.e)}</span><div><div class="ai-cardh"><b>${esc(dn(p.e))}</b> <span class="ai-mut">perk de ${p.role === "K" ? "killer" : "survivor"}</span>${ownerTag(p)}</div>${odesc(p.e)}</div></div>`;
     const trig = Object.keys(p.tags).filter((k) => k.startsWith("trig:") && p.tags[k] >= 2).map((k) => FACETS[k]);
     const eff = Object.keys(p.tags).filter((k) => (k.startsWith("fx:") || k.startsWith("aura:")) && k !== "aura:self").map((k) => FACETS[k]);
     if (trig.length || eff.length) h += `<p class="ai-mut">${trig.length ? `<b>Quando:</b> ${esc(listPt(trig.map((x) => x.replace(/^ativa /, ""))))}. ` : ""}${eff.length ? `<b>Efeito:</b> ${esc(listPt(eff))}.` : ""}${p.tags["aura:self"] ? " Atenção: em algum momento revela a sua aura." : ""}</p>`;
     h += `<p><b>Avaliação:</b> ${esc(TIER_PT[Math.round(p.tier)] || "boa")}${funcs.length ? `; serve para ${esc(listPt(funcs))}` : ""}.</p>`;
     const rel = relatedPerks(p);
-    if (rel.length) h += `<p class="ai-sec">Combina com</p><ul>${rel.map((r) => `<li>${chip(r.p)} ${esc(r.why)}</li>`).join("")}</ul>`;
+    if (rel.length) h += `<p class="ai-sec">Combina com</p><ul>${rel.map((r) => `<li>${chip(r.p)}${ownerTag(r.p)} ${esc(r.why)}</li>`).join("")}</ul>`;
     const ct = counterOfPerk(p);
     if (ct.length) h += `<p class="ai-sec">${p.role === "K" ? "Como os survivors lidam com ela" : "Como o killer lida com ela"}</p><ul>${ct.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
     return h;
@@ -943,7 +947,7 @@ export function createAI(DBD, env = {}) {
       }
       if (/build|essa|isso|ela/.test(q)) {
         const P = makeParams(last.req); const set = last.perks.map((n) => perkBy.get(fold(n))).filter(Boolean);
-        return out(`<ul>${set.map((p) => `<li>${chip(p)} ${esc(whyPerk(p, P, set))}</li>`).join("")}</ul>`);
+        return out(`<ul>${set.map((p) => `<li>${chip(p)}${ownerTag(p)} ${esc(whyPerk(p, P, set))}</li>`).join("")}</ul>`);
       }
     }
 
@@ -951,7 +955,7 @@ export function createAI(DBD, env = {}) {
     const lastBuild = last && last.type === "build" ? last : null;
     const lastSet = lastBuild ? lastBuild.perks.map((n) => perkBy.get(fold(n))).filter(Boolean) : [];
     const swapBtn = (outP, inP) => `<button class="ai-btn ghost" data-ai-say="${esc(`troca ${outP.name} por ${inP.name}`)}">Trocar ${esc(dn(outP.e))} por ${esc(dn(inP.e))}</button>`;
-    const perkCard = (p, why, extra = "") => `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf("perks", p.e)}</span><div><div class="ai-cardh"><b class="ai-pn" data-ai-perk="${esc(p.name)}">${esc(dn(p.e))}</b> <span class="ai-mut">${esc(TIER_PT[Math.round(p.tier)] || "boa")}</span></div>${why ? `<div class="ai-why">${esc(why)}</div>` : ""}${odesc(p.e)}${extra ? `<div class="ai-acts">${extra}</div>` : ""}</div></div></div>`;
+    const perkCard = (p, why, extra = "") => `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf("perks", p.e)}</span><div><div class="ai-cardh"><b class="ai-pn" data-ai-perk="${esc(p.name)}">${esc(dn(p.e))}</b>${ownerTag(p)} <span class="ai-mut">${esc(TIER_PT[Math.round(p.tier)] || "boa")}</span></div>${why ? `<div class="ai-why">${esc(why)}</div>` : ""}${odesc(p.e)}${extra ? `<div class="ai-acts">${extra}</div>` : ""}</div></div></div>`;
     // na build atual, qual perk sairia para dar lugar a uma nova (a que faz a mesma coisa, senão a de menor valor)
     function swapTarget(inP, fs, P) {
       if (!lastSet.length || lastSet.includes(inP)) return null;
@@ -1117,7 +1121,7 @@ export function createAI(DBD, env = {}) {
         lst.sort((a, b) => fs.reduce((t, f) => t + (b.tags[f] || 0) - (a.tags[f] || 0), 0) * 2 + (b.tier - a.tier) * 1.5);
         const title = listPt(fs.map((f) => fname(role, f)));
         if (!lst.length) return out(`<p>Nenhuma perk de ${role === "K" ? "killer" : "survivor"} junta ${esc(title)} numa perk só. Peça uma build com essas funções que eu combino perks diferentes para cobrir tudo.</p>`);
-        return out(`<p>${lst.length} perk${lst.length > 1 ? "s" : ""} de ${role === "K" ? "killer" : "survivor"} para <b>${esc(title)}</b>${lst.length > 15 ? " (as 15 mais fortes)" : ""}:</p><ul>${lst.slice(0, 15).map((p) => `<li>${chip(p)} <span class="ai-mut">${esc(TIER_PT[Math.round(p.tier)])}</span> ${esc(firstSentences(p.desc, 170))}</li>`).join("")}</ul>`, { last: { type: "list", role, f: fs[0] }, moreFuncs: fs, moreRole: role, shownPerks: lst.slice(0, 15).map((p) => p.name) });
+        return out(`<p>${lst.length} perk${lst.length > 1 ? "s" : ""} de ${role === "K" ? "killer" : "survivor"} para <b>${esc(title)}</b>${lst.length > 15 ? " (as 15 mais fortes)" : ""}:</p><ul>${lst.slice(0, 15).map((p) => `<li>${chip(p)}${ownerTag(p)} <span class="ai-mut">${esc(TIER_PT[Math.round(p.tier)])}</span> ${esc(firstSentences(p.desc, 170))}</li>`).join("")}</ul>`, { last: { type: "list", role, f: fs[0] }, moreFuncs: fs, moreRole: role, shownPerks: lst.slice(0, 15).map((p) => p.name) });
       }
     }
     // ── comparação: "X ou Y", "X vs Y", "diferença entre X e Y" ──
@@ -1127,7 +1131,7 @@ export function createAI(DBD, env = {}) {
       const sa = perkScore(a, P), sb = perkScore(b, P);
       const win = sa >= sb ? a : b, lose = win === a ? b : a;
       const diff = (x, y) => Object.entries(x.tags).filter(([f, w]) => w >= 2 && !(y.tags[f] >= 2)).map(([f]) => fname(x.role, f));
-      let h = `<p><b>${esc(dn(a.e))}</b> × <b>${esc(dn(b.e))}</b></p><ul><li>${chip(a)} ${esc(firstSentences(a.desc, 220))}</li><li>${chip(b)} ${esc(firstSentences(b.desc, 220))}</li></ul>`;
+      let h = `<p><b>${esc(dn(a.e))}</b> × <b>${esc(dn(b.e))}</b></p><ul><li>${chip(a)}${ownerTag(a)} ${esc(firstSentences(a.desc, 220))}</li><li>${chip(b)}${ownerTag(b)} ${esc(firstSentences(b.desc, 220))}</li></ul>`;
       const da = diff(a, b), db = diff(b, a);
       if (da.length) h += `<p>${esc(dn(a.e))} cobre ${esc(listPt(da))}, que ${esc(dn(b.e))} não cobre.</p>`;
       if (db.length) h += `<p>${esc(dn(b.e))} cobre ${esc(listPt(db))}, que ${esc(dn(a.e))} não cobre.</p>`;

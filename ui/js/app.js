@@ -1982,7 +1982,7 @@ function shareText(p) {
   lines.push(`Oferenda: ${p.offering ? DN("offerings", p.offering) : "-"}`);
   lines.push(`Perks: ${p.perks.map((n, i) => (n ? DN("perks", n) + tier(i) : null)).filter(Boolean).join(", ") || "-"}`);
   if (p.notes) lines.push(`Notas: ${p.notes}`);
-  lines.push(`Código (DBD Builds): ${encodeBuild(p)}`);
+  lines.push(`Código (DBD Builds): ${encodeBuild(p, DBD)}`);
   return lines.join("\n");
 }
 async function copy(txt, msg) {
@@ -1998,7 +1998,7 @@ async function shareBuild(p) {
   });
   if (r === "file") return saveProfileFile(p);
   if (r === "text") copy(txt, "Texto da build copiado.");
-  if (r === "code") copy(encodeBuild(p), "Código copiado.");
+  if (r === "code") copy(encodeBuild(p, DBD), "Código copiado.");
 }
 /** Salva um perfil num arquivo .json (mesmo formato do backup: Restaurar lê). O nome do arquivo já vem com o nome do perfil. */
 async function saveProfileFile(p) {
@@ -2029,13 +2029,15 @@ function cleanImported(o) {
 async function importBuild() {
   const txt = await modal({
     title: "Importar build", w: 620, help: "import",
-    body: `<p class="dlg-text">Cole o texto ou o código que recebeu (começa com <b>DBDB1:</b>).</p><textarea class="field share" id="imptxt" spellcheck="false" placeholder="DBDB1:…"></textarea>`,
+    body: `<p class="dlg-text">Cole o texto ou o código que recebeu (começa com <b>DBDB2:</b> ou, nos códigos antigos, <b>DBDB1:</b>).</p><textarea class="field share" id="imptxt" spellcheck="false" placeholder="DBDB2:…"></textarea>`,
     actions: [{ label: "Cancelar", cls: "ghost", value: () => null }, { label: "Importar", cls: "primary", value: (m) => m.querySelector("#imptxt").value }],
   });
   if (!txt) return;
   let o;
-  try { o = decodeBuild(txt); } catch (e) { toast(e.message || "Código inválido."); return; }
+  try { o = decodeBuild(txt, DBD); } catch (e) { toast(e.message || "Código inválido."); return; }
   const { p, miss } = cleanImported(o);
+  // DBDB2 de alguém com dados mais novos: a peça não existe aqui (fica vazia, como no DBDB1)
+  for (const k of o.unknownIds || []) miss.push(`${k} que ainda não está nos seus dados (use Atualizar dados do jogo)`);
   p.updated = Date.now();
   store.profiles.push(p);
   await saveStore();
@@ -2331,7 +2333,7 @@ async function drawWide(p) {
   const logo = await loadImg(UIC("logo"));
   if (logo) g.drawImage(logo, 54, 600, 30, 30);
   g.fillStyle = "#8f8a83"; g.font = "700 16px 'Roboto Condensed'"; g.fillText("DBD BUILDS", 92, 616);
-  g.font = "400 13px Roboto"; g.fillText(tr("Código:") + " " + encodeBuild(p).slice(0, 60) + (encodeBuild(p).length > 60 ? "…" : ""), 220, 616);
+  g.font = "400 13px Roboto"; g.fillText(tr("Código:") + " " + encodeBuild(p, DBD).slice(0, 60) + (encodeBuild(p, DBD).length > 60 ? "…" : ""), 220, 616);
   return c.toDataURL("image/png");
 }
 /** Vertical 1080 × 1920 (stories / status). */

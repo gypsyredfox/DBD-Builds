@@ -98,13 +98,82 @@ export function tagsOf(e, role) {
 /* ───────────── 3. código de compartilhamento ───────────── */
 const b64u = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64u = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
-export function encodeBuild(p) {
+/* DBDB2: o mesmo conteúdo do DBDB1 em binário (cerca de 4x menor).
+   Cada peça vira um identificador de 3 bytes tirado do próprio nome (FNV-1a de 24 bits), então não muda
+   quando o jogo ganha perks novas; nome do perfil e notas vão exatos (UTF-8).
+   Bytes: [versão|lado|tem killer|tem item|tem oferenda|tem notas] [perks presentes (4 bits)|add-ons presentes (2 bits)]
+          [níveis, 2 bits cada] [nome] [killer] [item] [add-ons] [oferenda] [perks] [notas]
+   Se alguma peça não estiver nos dados ou dois nomes do mesmo tipo derem o mesmo identificador, sai DBDB1. */
+const h24 = (s) => { let h = 0x811c9dc5; for (const c of new TextEncoder().encode(String(s))) { h ^= c; h = Math.imul(h, 0x01000193) >>> 0; } return (h ^ (h >>> 24)) & 0xffffff; };
+const KINDS = { k: "killers", i: "items", a: "addons", o: "offerings", p: "perks" };
+const idxCache = new WeakMap();
+function idIndex(DBD) {
+  let ix = idxCache.get(DBD);
+  const sig = Object.values(KINDS).map((k) => (DBD[k] || []).length).join(",");
+  if (ix && ix.sig === sig) return ix;
+  ix = { sig };
+  for (const [c, kind] of Object.entries(KINDS)) {
+    const m = new Map(), dup = new Set();
+    for (const e of DBD[kind] || []) { const h = h24(e.name); if (m.has(h) && m.get(h) !== e.name) dup.add(h); else m.set(h, e.name); }
+    ix[c] = { m, dup };
+  }
+  idxCache.set(DBD, ix);
+  return ix;
+}
+const b64uBytes = (u) => btoa(String.fromCharCode(...u)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64uBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+function encodeV1(p) {
   return "DBDB1:" + b64u(JSON.stringify({ r: p.role, n: p.name, k: p.killer, i: p.item, a: p.addons, o: p.offering, p: p.perks, t: p.tiers, no: p.notes || "" }));
 }
-/** Acha um código DBDB1 em qualquer texto colado e devolve os campos (ou lança erro). */
-export function decodeBuild(text) {
+export function encodeBuild(p, DBD) {
+  if (!DBD) return encodeV1(p);
+  const ix = idIndex(DBD), out = [];
+  const id = (c, name) => { const h = h24(name); const t = ix[c]; if (t.m.get(h) !== name || t.dup.has(h)) throw 0; out.push(h >>> 16, (h >>> 8) & 255, h & 255); };
+  const str = (s) => { const b = new TextEncoder().encode(String(s || "")); let n = b.length; do { out.push((n & 127) | (n > 127 ? 128 : 0)); n >>= 7; } while (n); out.push(...b); };
+  try {
+    const perks = (p.perks || []).slice(0, 4), adds = (p.addons || []).slice(0, 2), tiers = p.tiers || [3, 3, 3, 3];
+    if ((p.perks || []).length > 4 || (p.addons || []).length > 2 || (p.tiers && (p.tiers.length !== 4 || p.tiers.some((t) => ![1, 2, 3].includes(t))))) throw 0;
+    if (p.role !== "S" && p.role !== "K") throw 0;
+    out.push((1 << 5) | (p.role === "K" ? 16 : 0) | (p.killer ? 8 : 0) | (p.item ? 4 : 0) | (p.offering ? 2 : 0) | (p.notes ? 1 : 0));
+    out.push(perks.reduce((m, x, i) => m | (x ? 1 << i : 0), 0) | adds.reduce((m, x, i) => m | (x ? 16 << i : 0), 0) | (p.tiers ? 0 : 64));
+    out.push(tiers.reduce((m, t, i) => m | ((t & 3) << (i * 2)), 0));
+    str(p.name);
+    if (p.killer) id("k", p.killer);
+    if (p.item) id("i", p.item);
+    for (const x of adds) if (x) id("a", x);
+    if (p.offering) id("o", p.offering);
+    for (const x of perks) if (x) id("p", x);
+    if (p.notes) str(p.notes);
+  } catch { return encodeV1(p); }
+  return "DBDB2:" + b64uBytes(Uint8Array.from(out));
+}
+/** Acha um código DBDB2 ou DBDB1 em qualquer texto colado e devolve os campos (ou lança erro). */
+export function decodeBuild(text, DBD) {
+  const m2 = String(text).match(/DBDB2:([A-Za-z0-9_-]+)/);
+  if (m2) {
+    if (!DBD) throw new Error("Código inválido.");
+    let u; try { u = unb64uBytes(m2[1]); } catch { throw new Error("Código inválido."); }
+    let k = 0;
+    const byte = () => { if (k >= u.length) throw new Error("Código incompleto: copie o código inteiro."); return u[k++]; };
+    const str = () => { let n = 0, sh = 0, b; do { b = byte(); n |= (b & 127) << sh; sh += 7; } while (b & 128); if (k + n > u.length) throw new Error("Código incompleto: copie o código inteiro."); const s = new TextDecoder().decode(u.slice(k, k + n)); k += n; return s; };
+    const ix = idIndex(DBD), missing = [];
+    const KN = { k: "killer", i: "item", a: "add-on", o: "oferenda", p: "perk" };
+    const id = (c) => { const h = (byte() << 16) | (byte() << 8) | byte(); const n = ix[c].m.get(h); if (!n || ix[c].dup.has(h)) { missing.push(KN[c]); return null; } return n; };
+    const h0 = byte();
+    if (h0 >> 5 !== 1) throw new Error("Código de uma versão mais nova do programa: atualize o DBD Builds.");
+    const h1 = byte(), tb = byte();
+    const o = { role: h0 & 16 ? "K" : "S", name: str() || "Build importada", killer: null, item: null, addons: [null, null], offering: null, perks: [null, null, null, null], tiers: h1 & 64 ? [3, 3, 3, 3] : [0, 1, 2, 3].map((i) => (tb >> (i * 2)) & 3), notes: "" };
+    if (h0 & 8) o.killer = id("k");
+    if (h0 & 4) o.item = id("i");
+    for (let i = 0; i < 2; i++) if (h1 & (16 << i)) o.addons[i] = id("a");
+    if (h0 & 2) o.offering = id("o");
+    for (let i = 0; i < 4; i++) if (h1 & (1 << i)) o.perks[i] = id("p");
+    if (h0 & 1) o.notes = str();
+    if (missing.length) o.unknownIds = missing;
+    return o;
+  }
   const m = String(text).match(/DBDB1:([A-Za-z0-9_-]+)/);
-  if (!m) throw new Error("Não achei um código DBDB1 no texto colado.");
+  if (!m) throw new Error("Não achei um código DBDB2 ou DBDB1 no texto colado.");
   const o = JSON.parse(unb64u(m[1]));
   if (o.r !== "S" && o.r !== "K") throw new Error("Código inválido.");
   return { role: o.r, name: o.n || "Build importada", killer: o.k || null, item: o.i || null, addons: (o.a || [null, null]).slice(0, 2), offering: o.o || null, perks: (o.p || []).concat([null, null, null, null]).slice(0, 4), tiers: (o.t || [3, 3, 3, 3]).slice(0, 4), notes: o.no || "" };

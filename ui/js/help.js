@@ -60,7 +60,7 @@ export const HELP = {
         "<b>Arrastar cartões</b>: arraste um cartão sobre outro para colocá-lo naquela posição. A lista passa a usar <b>Minha ordem</b> sozinha, e a ordem fica salva (vale também para o painel lateral).",
         "<b>Etiquetas</b>: quando seus perfis têm etiquetas, aparece uma fileira delas acima dos cartões. Clique numa para ver só os perfis com ela; <b>Todas</b> volta a mostrar tudo. A busca também procura nas etiquetas.",
         "<b>Alfinete</b> no cartão: fixa o perfil no topo da lista e do painel lateral.",
-        "<b>Importar build</b>: cole um texto ou código <b>DBDB1:</b> que alguém compartilhou; a build vira um perfil novo. Peças que não existem nos dados são avisadas e ficam vazias.",
+        "<b>Importar build</b>: cole um texto ou código <b>DBDB2:</b> que alguém compartilhou; a build vira um perfil novo. Peças que não existem nos dados são avisadas e ficam vazias.",
         "<b>Comparar</b>: coloca dois perfis lado a lado (precisa de pelo menos 2).",
         "<b>Backup</b>: salva todos os perfis (dos dois lados) e as marcações de \"tenho\" num arquivo .json na pasta Documentos › DBD Builds.",
         "<b>Restaurar</b>: abre um arquivo de backup ou de perfil salvo. <b>Juntar</b> mantém os atuais e adiciona os do arquivo (um perfil igual é atualizado); <b>Substituir</b> apaga os atuais e fica só com os do arquivo.",
@@ -77,7 +77,7 @@ export const HELP = {
         "<b>Drag cards</b>: drag a card onto another to put it in that position. The list switches to <b>My order</b> by itself and the order is saved (it also applies to the side panel).",
         "<b>Tags</b>: when your profiles have tags, a row of them shows above the cards. Click one to see only the profiles with it; <b>All</b> shows everything again. Search also looks in tags.",
         "<b>Pin</b> on the card: keeps the profile on top of the list and the side panel.",
-        "<b>Import build</b>: paste a text or a <b>DBDB1:</b> code someone shared; the build becomes a new profile. Pieces missing from the data are reported and left empty.",
+        "<b>Import build</b>: paste a text or a <b>DBDB2:</b> code someone shared; the build becomes a new profile. Pieces missing from the data are reported and left empty.",
         "<b>Compare</b>: puts two profiles side by side (needs at least 2).",
         "<b>Backup</b>: saves every profile (both sides) and your \"owned\" marks into a .json file in Documents › DBD Builds.",
         "<b>Restore</b>: opens a backup or saved-profile file. <b>Merge</b> keeps the current ones and adds the file's (an identical profile is updated); <b>Replace</b> deletes the current ones and keeps only the file's.",
@@ -97,7 +97,7 @@ export const HELP = {
         "<b>Pesquisar</b> (Ctrl+F): procura qualquer perk, item, add-on, oferenda ou killer pelo nome e equipa direto.",
         "<b>Aleatória</b>: sorteia uma build. Espaços com o <b>cadeado</b> fechado não mudam. Se você marcou perks ou killers como \"tenho\", o sorteio usa só os seus.",
         "<b>Salvar</b> (Ctrl+S): grava o perfil. Enquanto houver mudanças, aparece a etiqueta <b>não salvo</b>; ao sair sem salvar, o programa pergunta.",
-        "<b>Compartilhar</b>: texto da build para colar no Discord, código <b>DBDB1:</b> para importar e <b>Salvar em arquivo</b>.",
+        "<b>Compartilhar</b>: texto da build para colar no Discord, código <b>DBDB2:</b> para importar e <b>Salvar em arquivo</b>.",
         "<b>Imagem</b>: gera uma imagem PNG da build para mandar a alguém.",
         "<b>Mini janela</b> (ícone de janelinha): abre uma janela pequena, <b>sempre por cima</b> de tudo (inclusive do jogo em tela cheia em janela), com personagem, item ou killer, add-ons, oferenda, perks, os 6 maiores bônus e as notas. Ela acompanha o editor na hora, mesmo antes de salvar. Arraste pela barra de cima, mude o tamanho pelas bordas; o alfinete liga ou desliga o \"sempre por cima\" e o X fecha. As <b>setas</b> da barra trocam entre os perfis fixados (ou todos, se nenhum estiver fixado), e a <b>tecla global</b> (F9, mudável em Configurações) mostra ou esconde a mini janela mesmo com o jogo em foco.",
         "<b>Editar</b>: muda o nome do perfil. <b>Duplicar</b>: cria uma cópia. <b>Lixeira</b>: exclui (pede confirmação).",
@@ -110,7 +110,7 @@ export const HELP = {
         "<b>Search</b> (Ctrl+F): finds any perk, item, add-on, offering or killer by name and equips it directly.",
         "<b>Random</b>: rolls a build. Slots with a closed <b>lock</b> stay as they are. If you marked perks or killers as \"owned\", the roll uses only yours.",
         "<b>Save</b> (Ctrl+S): stores the profile. While there are changes, the <b>unsaved</b> tag shows; leaving without saving asks first.",
-        "<b>Share</b>: build text to paste on Discord, a <b>DBDB1:</b> code to import, and <b>Save to file</b>.",
+        "<b>Share</b>: build text to paste on Discord, a <b>DBDB2:</b> code to import, and <b>Save to file</b>.",
         "<b>Image</b>: makes a PNG picture of the build to send to someone.",
         "<b>Mini window</b> (small window icon): opens a small window, <b>always on top</b> of everything (including the game in borderless fullscreen), with character, item or killer, add-ons, offering, perks, the 6 biggest bonuses and the notes. It follows the editor at once, even before saving. Drag the top bar, resize from the edges; the pin turns \"always on top\" on or off and the X closes it. The <b>arrows</b> on the bar switch between pinned profiles (or all, if none is pinned), and the <b>global key</b> (F9, changeable in Settings) shows or hides the mini window even with the game focused.",
         "<b>Edit</b>: renames the profile. <b>Duplicate</b>: makes a copy. <b>Bin</b>: deletes it (asks to confirm).",
@@ -458,13 +458,13 @@ export const HELP = {
       P("Formas de mandar a build para outra pessoa ou guardar fora do programa.")
       + L([
         "<b>Copiar texto</b>: a build legível (lado, item ou killer, add-ons, oferenda, perks com tier e notas) para colar no Discord ou WhatsApp. No fim vai o código.",
-        "<b>Copiar só o código</b>: o código <b>DBDB1:</b>, que guarda a build inteira. Quem tem o DBD Builds cola em <b>Importar build</b> e recebe o perfil igualzinho.",
+        "<b>Copiar só o código</b>: o código <b>DBDB2:</b>, que guarda a build inteira. Quem tem o DBD Builds cola em <b>Importar build</b> e recebe o perfil igualzinho.",
         "<b>Salvar em arquivo</b>: abre a janela do Windows para salvar este perfil como .json. O nome do arquivo já vem com o nome do perfil (caracteres que o Windows não aceita viram \"-\"). A pasta escolhida fica lembrada. Para abrir depois: Lista de perfis › Restaurar › Juntar.",
       ]),
       P("Ways to send the build to someone or keep it outside the program.")
       + L([
         "<b>Copy text</b>: the readable build (side, item or killer, add-ons, offering, perks with tier and notes) to paste on Discord or WhatsApp. The code goes at the end.",
-        "<b>Copy code only</b>: the <b>DBDB1:</b> code, which holds the whole build. Anyone with DBD Builds pastes it into <b>Import build</b> and gets the exact profile.",
+        "<b>Copy code only</b>: the short <b>DBDB2:</b> code, which holds the whole build (old <b>DBDB1:</b> codes still work). Anyone with DBD Builds pastes it into <b>Import build</b> and gets the exact profile.",
         "<b>Save to file</b>: opens the Windows dialog to save this profile as .json. The file name already has the profile name (characters Windows rejects become \"-\"). The chosen folder is remembered. To open it later: Profile list › Restore › Merge.",
       ]),
     ],
@@ -474,14 +474,14 @@ export const HELP = {
     b: [
       P("Transforma uma build compartilhada num perfil seu.")
       + L([
-        "Cole o texto inteiro que recebeu ou só o código que começa com <b>DBDB1:</b>; o programa acha o código sozinho.",
+        "Cole o texto inteiro que recebeu ou só o código que começa com <b>DBDB2:</b> (ou <b>DBDB1:</b>, dos antigos); o programa acha o código sozinho.",
         "A build vira um perfil novo neste programa (os seus não mudam) e abre no editor.",
         "Se alguma peça não existir nos seus dados (por exemplo, de um patch mais novo), ela fica vazia e o nome aparece no aviso. Use <b>Atualizar dados do jogo</b> e importe de novo.",
         "Para abrir um arquivo .json salvo, use <b>Restaurar</b> na lista de perfis.",
       ]),
       P("Turns a shared build into a profile of yours.")
       + L([
-        "Paste the whole text you received or just the code starting with <b>DBDB1:</b>; the program finds the code by itself.",
+        "Paste the whole text you received or just the code starting with <b>DBDB2:</b> (or the old <b>DBDB1:</b>); the program finds the code by itself.",
         "The build becomes a new profile here (yours don't change) and opens in the editor.",
         "If a piece doesn't exist in your data (for example, from a newer patch), it stays empty and its name is listed in the warning. Use <b>Update game data</b> and import again.",
         "To open a saved .json file, use <b>Restore</b> in the profile list.",
@@ -780,7 +780,7 @@ export const HELP = {
         "<b>Cobertura do grupo</b>: a mesma conta do perfil da build (perk 1, item 0,75, add-on 0,5, oferenda 0,25), somando as 4 builds, para gerador, cura, gancho e resgate, perseguição, aura, informação, totens, fim de jogo, furtividade e itens. Ao lado de cada barra aparece quem cobre.",
         "<b>Ninguém cobre</b>: funções que nenhuma build do time tem.",
         "<b>Perks repetidas</b> e <b>oferendas iguais</b> entre jogadores, para trocar e aproveitar melhor os espaços.",
-        "<b>Copiar time</b>: copia um texto com a build e o código DBDB1 de cada jogador (cada um importa a sua) e o resumo de cobertura.",
+        "<b>Copiar time</b>: copia um texto com a build e o código DBDB2 de cada jogador (cada um importa a sua) e o resumo de cobertura.",
         "<b>Excluir time</b> apaga só o time; os perfis continuam. Tudo é salvo sozinho.",
       ]),
       P("For group play: put together the builds of up to 4 Survivors and see whether the team is well spread.")
@@ -790,7 +790,7 @@ export const HELP = {
         "<b>Group coverage</b>: the same maths as the build profile (perk 1, item 0.75, add-on 0.5, offering 0.25), summed over the 4 builds, for generators, healing, hooks and rescue, chase, aura, information, totems, end game, stealth and items. Who covers it shows next to each bar.",
         "<b>Nobody covers</b>: roles that no build in the team has.",
         "<b>Repeated perks</b> and <b>identical offerings</b> between players, to swap and use the slots better.",
-        "<b>Copy team</b>: copies a text with each player's build and DBDB1 code (each imports their own) and the coverage summary.",
+        "<b>Copy team</b>: copies a text with each player's build and DBDB2 code (each imports their own) and the coverage summary.",
         "<b>Delete team</b> removes only the team; the profiles stay. Everything saves by itself.",
       ]),
     ],

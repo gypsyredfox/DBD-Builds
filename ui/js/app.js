@@ -2029,7 +2029,7 @@ function cleanImported(o) {
 async function importBuild() {
   const txt = await modal({
     title: "Importar build", w: 620, help: "import",
-    body: `<p class="dlg-text">Cole o texto ou o código que recebeu (começa com <b>DBDB2:</b> ou, nos códigos antigos, <b>DBDB1:</b>).</p><textarea class="field share" id="imptxt" spellcheck="false" placeholder="DBDB2:…"></textarea>`,
+    body: `<p class="dlg-text">Cole o texto ou o código que recebeu (um código como <b>2rizn7ad-9ils-pdix-...</b>; códigos antigos <b>DBDB2:</b> e <b>DBDB1:</b> também funcionam).</p><textarea class="field share" id="imptxt" spellcheck="false" placeholder="xxxxxxxx-xxxx-xxxx-…"></textarea>`,
     actions: [{ label: "Cancelar", cls: "ghost", value: () => null }, { label: "Importar", cls: "primary", value: (m) => m.querySelector("#imptxt").value }],
   });
   if (!txt) return;

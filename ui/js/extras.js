@@ -1,3 +1,4 @@
+import IDS from "./ids.js";
 // DBD Builds — lógica sem interface: tempos reais, avisos de combinação,
 // funções (tags), código de compartilhamento e o atualizador de dados.
 
@@ -125,7 +126,100 @@ const unb64uBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/
 function encodeV1(p) {
   return "DBDB1:" + b64u(JSON.stringify({ r: p.role, n: p.name, k: p.killer, i: p.item, a: p.addons, o: p.offering, p: p.perks, t: p.tiers, no: p.notes || "" }));
 }
-export function encodeBuild(p, DBD) {
+/* ── código curto (1.7.2): letras minúsculas e números em grupos separados por "-", como os do Thunderstore ──
+   Leva TUDO: lado, nome, killer ou item, add-ons, oferenda, as 4 perks, níveis e notas.
+   Peças: número fixo de cada uma em ui/js/ids.js (só cresce). Nome e notas: texto compactado
+   (letra = 5 bits, com troca de maiúsculas; número = 9 bits; outro caractere = 13 bits por byte UTF-8).
+   Fim: verificação de 20 bits (código digitado errado ou de outro programa é recusado) que também embaralha o resto. */
+const IDX = (() => { const o = {}; for (const [k, a] of Object.entries(IDS)) o[k] = new Map(a.map((n, i) => [n, i + 1])); return o; })();
+const B36 = "0123456789abcdefghijklmnopqrstuvwxyz";
+const GROUPS = [8, 4, 4, 4, 12];
+function textSyms(str) {
+  const out = []; let caps = false; const t = [...String(str)];
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i], lo = ch >= "a" && ch <= "z", up = ch >= "A" && ch <= "Z";
+    if (lo) { if (caps) { out.push([5, 28]); caps = false; } out.push([5, ch.charCodeAt(0) - 97]); }
+    else if (up) {
+      if (caps) out.push([5, ch.charCodeAt(0) - 65]);
+      else { const nx = t[i + 1]; if (nx && nx >= "A" && nx <= "Z") { out.push([5, 28]); caps = true; out.push([5, ch.charCodeAt(0) - 65]); } else out.push([5, 29], [5, ch.charCodeAt(0) - 65]); }
+    } else if (ch === " ") out.push([5, 26]);
+    else if (ch === "-") out.push([5, 27]);
+    else if (ch >= "0" && ch <= "9") out.push([5, 30], [4, +ch]);
+    else for (const b of new TextEncoder().encode(ch)) out.push([5, 31], [8, b]);
+  }
+  return out;
+}
+const symCount = (syms) => syms.filter(([w]) => w === 5).length;
+function encodeShort(p) {
+  const bits = [];
+  const put = (w, v) => { for (let i = w - 1; i >= 0; i--) bits.push((v >> i) & 1); };
+  const ix = (k, n) => { const v = IDX[k].get(n); if (!v) throw 0; return v; };
+  const perks = (p.perks || []).concat([null, null, null, null]).slice(0, 4), adds = (p.addons || []).concat([null, null]).slice(0, 2), tiers = p.tiers || [3, 3, 3, 3];
+  if ((p.perks || []).length > 4 || (p.addons || []).length > 2 || tiers.length !== 4 || tiers.some((t) => ![1, 2, 3].includes(t)) || (p.role !== "S" && p.role !== "K")) throw 0;
+  const name = String(p.name || ""), notes = String(p.notes || "");
+  const ns = textSyms(name), ts = textSyms(notes);
+  if (symCount(ns) > 255 || symCount(ts) > 65535) throw 0;
+  put(3, 1); put(1, p.role === "K" ? 1 : 0); put(1, name ? 1 : 0); put(1, notes ? 1 : 0);
+  for (const x of perks) put(9, x ? ix(p.role === "K" ? "perksK" : "perksS", x) : 0);
+  for (const t of tiers) put(2, t);
+  put(7, p.role === "K" ? (p.killer ? ix("killers", p.killer) : 0) : (p.item ? ix("items", p.item) : 0));
+  for (const x of adds) put(11, x ? ix("addons", x) : 0);
+  put(8, p.offering ? ix("offerings", p.offering) : 0);
+  if (name) { put(8, symCount(ns)); for (const [w, v] of ns) put(w, v); }
+  if (notes) { put(16, symCount(ts)); for (const [w, v] of ts) put(w, v); }
+  // verificação (20 bits) e embaralhamento do resto, para o código não ter longas sequências repetidas
+  let h = 0x811c9dc5; for (const b of bits) { h ^= b + 1; h = Math.imul(h, 0x01000193) >>> 0; }
+  const ck = (h ^ (h >>> 20)) & 0xfffff;
+  let x = (ck * 2654435761 >>> 0) || 1;
+  for (let i = 0; i < bits.length; i++) { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; bits[i] ^= x & 1; }
+  put(20, ck);
+  let n = 1n; for (const b of bits) n = (n << 1n) | BigInt(b); // o 1 da frente guarda os zeros iniciais
+  const s36 = n.toString(36);
+  const parts = []; let k = 0, g = 0;
+  while (k < s36.length) { const w = GROUPS[g++ % GROUPS.length]; parts.push(s36.slice(k, k + w)); k += w; }
+  return parts.join("-");
+}
+function decodeShort(code) {
+  const s36 = code.toLowerCase().replace(/-/g, "");
+  if (!/^[0-9a-z]+$/.test(s36)) return null;
+  let n = 0n; for (const c of s36) n = n * 36n + BigInt(B36.indexOf(c));
+  const all = n.toString(2);
+  if (all.length < 1 + 6 + 36 + 8 + 7 + 22 + 8 + 20 || all[0] !== "1") return null;
+  const bits = [...all.slice(1)].map(Number);
+  const ck = parseInt(bits.slice(-20).join(""), 2), body = bits.slice(0, -20);
+  let x = (ck * 2654435761 >>> 0) || 1;
+  for (let i = 0; i < body.length; i++) { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; body[i] ^= x & 1; }
+  let h = 0x811c9dc5; for (const b of body) { h ^= b + 1; h = Math.imul(h, 0x01000193) >>> 0; }
+  if (((h ^ (h >>> 20)) & 0xfffff) !== ck) return null;
+  let k = 0;
+  const get = (w) => { if (k + w > body.length) throw new Error("Código incompleto: copie o código inteiro."); let v = 0; for (let i = 0; i < w; i++) v = v * 2 + body[k++]; return v; };
+  const text = (count) => {
+    const bytes = []; let caps = false, shift = false;
+    for (let i = 0; i < count; i++) {
+      const v = get(5);
+      if (v < 26) { const up = caps || shift; shift = false; bytes.push(...new TextEncoder().encode(String.fromCharCode((up ? 65 : 97) + v))); }
+      else if (v === 26) bytes.push(32); else if (v === 27) bytes.push(45);
+      else if (v === 28) { caps = !caps; } else if (v === 29) shift = true;
+      else if (v === 30) bytes.push(48 + get(4)); else bytes.push(get(8));
+    }
+    return new TextDecoder().decode(Uint8Array.from(bytes));
+  };
+  if (get(3) !== 1) throw new Error("Código de uma versão mais nova do programa: atualize o DBD Builds.");
+  const role = get(1) ? "K" : "S", hasName = get(1), hasNotes = get(1);
+  const missing = [], KN = { perksK: "perk", perksS: "perk", killers: "killer", items: "item", addons: "add-on", offerings: "oferenda" };
+  const nm = (k, v) => { if (!v) return null; const r = IDS[k][v - 1]; if (!r) { missing.push(KN[k]); return null; } return r; };
+  const perks = [0, 1, 2, 3].map(() => nm(role === "K" ? "perksK" : "perksS", get(9)));
+  const tiers = [0, 1, 2, 3].map(() => get(2) || 3);
+  const ki = get(7);
+  const addons = [nm("addons", get(11)), nm("addons", get(11))];
+  const offering = nm("offerings", get(8));
+  const name = hasName ? text(get(8)) : "";
+  const notes = hasNotes ? text(get(16)) : "";
+  const o = { role, name: name || "Build importada", killer: role === "K" ? nm("killers", ki) : null, item: role === "S" ? nm("items", ki) : null, addons, offering, perks, tiers, notes };
+  if (missing.length) o.unknownIds = missing;
+  return o;
+}
+function encodeV2(p, DBD) {
   if (!DBD) return encodeV1(p);
   const ix = idIndex(DBD), out = [];
   const id = (c, name) => { const h = h24(name); const t = ix[c]; if (t.m.get(h) !== name || t.dup.has(h)) throw 0; out.push(h >>> 16, (h >>> 8) & 255, h & 255); };
@@ -147,8 +241,14 @@ export function encodeBuild(p, DBD) {
   } catch { return encodeV1(p); }
   return "DBDB2:" + b64uBytes(Uint8Array.from(out));
 }
-/** Acha um código DBDB2 ou DBDB1 em qualquer texto colado e devolve os campos (ou lança erro). */
+export function encodeBuild(p, DBD) {
+  try { return encodeShort(p); } catch { return encodeV2(p, DBD); }
+}
+/** Acha um código (curto, DBDB2 ou DBDB1) em qualquer texto colado e devolve os campos (ou lança erro). */
 export function decodeBuild(text, DBD) {
+  if (!/DBDB[12]:/.test(String(text))) {
+    for (const m of String(text).matchAll(/[0-9a-zA-Z]{4,}(?:-[0-9a-zA-Z]{1,}){2,}/g)) { const o = decodeShort(m[0]); if (o) return o; }
+  }
   const m2 = String(text).match(/DBDB2:([A-Za-z0-9_-]+)/);
   if (m2) {
     if (!DBD) throw new Error("Código inválido.");
@@ -173,7 +273,7 @@ export function decodeBuild(text, DBD) {
     return o;
   }
   const m = String(text).match(/DBDB1:([A-Za-z0-9_-]+)/);
-  if (!m) throw new Error("Não achei um código DBDB2 ou DBDB1 no texto colado.");
+  if (!m) throw new Error("Não achei um código do DBD Builds no texto colado (ou ele está incompleto).");
   const o = JSON.parse(unb64u(m[1]));
   if (o.r !== "S" && o.r !== "K") throw new Error("Código inválido.");
   return { role: o.r, name: o.n || "Build importada", killer: o.k || null, item: o.i || null, addons: (o.a || [null, null]).slice(0, 2), offering: o.o || null, perks: (o.p || []).concat([null, null, null, null]).slice(0, 4), tiers: (o.t || [3, 3, 3, 3]).slice(0, 4), notes: o.no || "" };

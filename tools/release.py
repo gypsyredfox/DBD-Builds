@@ -96,6 +96,9 @@ def main():
         if bat.returncode != 0:
             sys.exit("a bateria da IA falhou: corrija antes de lançar (ou use --sem-bateria, sabendo do risco)")
 
+    # tabela fixa de números das peças do código curto: acrescenta as peças novas (nunca reordena)
+    run(["node", str(ROOT / "tools" / "gen_ids.mjs")])
+
     set_version(ver)
     build = Path(env_file["BUILD_DIR"])
     home = str(Path.home())

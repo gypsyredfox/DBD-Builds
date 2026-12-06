@@ -2984,6 +2984,14 @@ async function aiSend(text) {
   if (!q) return;
   if (inp && text === undefined) inp.value = "";
   const st = aiState();
+  const vq = aiVisionFollow(q);
+  if (vq) {
+    st.msgs.push({ who: "u", text: q, t: Date.now() });
+    st.msgs.push({ who: "a", html: vq, t: Date.now() });
+    aiRenderLog();
+    try { await saveStore(); } catch (e) { toast("Não consegui salvar a conversa: " + e); }
+    return;
+  }
   st.msgs.push({ who: "u", text: q, t: Date.now() });
   let res;
   try { res = aiEngine().answer(q, st.ctx || {}); }
@@ -3103,6 +3111,7 @@ function visionHint(text) {
   const hint = {};
   const K = /\b(killer|killers|assassino|assassina)\b/.test(q), S = /\b(survivor|survivors|surv|sobrevivente|sobreviventes)\b/.test(q);
   if (K !== S) hint.role = K ? "K" : "S";
+  hint.explicit = /\b(so|apenas|somente)\b/.test(q);
   if (/\b(so|apenas|somente|sao|e|quais?|que|qual|identifica\w*|reconhe\w*|isso|esses?|essas?)\b[^.?!]{0,24}\b(perks?|add-?ons?|addons?|itens|item|oferendas?|offerings?)\b/.test(q)) {
     const kinds = [];
     if (/\bperks?\b/.test(q)) kinds.push("perks");
@@ -3142,15 +3151,10 @@ async function aiImage(att, text = "") {
     const r = await visionEngine().recognize(im, { ...visionOpts(setWait), hint });
     let h = aiVisionHtml(r, id, thumb, hint);
     // pergunta junto com a imagem: a IA responde usando o que foi reconhecido
+    aiState().vision = { dets: r.dets.map(visionEntry), t: Date.now() };
     if (hint.ask && r.dets.length) {
       const focus = pickByPos(r.dets, hint.pos);
-      const names = (focus ? [focus] : r.dets).map((d) => d.e.name);
-      const st = aiState();
-      try {
-        const res = aiEngine().answer(text + " : " + names.join(", "), st.ctx || {});
-        st.ctx = res.ctx || {};
-        h += `<p class="ai-sec">Sobre o que você perguntou</p>` + res.html;
-      } catch (e) { console.error(e); }
+      h += `<p class="ai-sec">Sobre o que você perguntou</p>` + aiVisionAnswer((focus ? [focus] : r.dets).map(visionEntry), text);
     }
     return h;
   });
@@ -3168,7 +3172,7 @@ function aiVisionHtml(r0, id, thumb, hint = {}) {
   h += `<div class="ai-vimg" data-vid="${id}" title="Arraste para marcar um ícone à mão"><img src="${thumb}" alt="">${boxes}</div>`;
   if (n) h += `<p class="ai-mut ai-vhint">Faltou algum ícone? Arraste sobre a imagem para marcar à mão.</p>`;
   const used = [hint.role && (hint.role === "K" ? "só perks de killer" : "só perks de survivor"), hint.kinds && !(hint.role && hint.kinds.length === 1 && hint.kinds[0] === "perks") && "só " + hint.kinds.map((k) => KIND[k][1]).join(" e ")].filter(Boolean);
-  if (used.length) h += `<p class="ai-mut">Segui o que você escreveu: ${esc(used.join(", "))}.</p>`;
+  if (used.length && (hint.explicit || hint.role)) h += `<p class="ai-mut">Segui o que você escreveu: ${esc(used.join(", "))}.</p>`;
   const focus = pickByPos(r.dets, hint.pos);
   if (focus) h += `<p>Você perguntou sobre o ícone <b>${r.dets.indexOf(focus) + 1}</b>:</p>` + A.visionCard(focus.kind, focus.e, n > 1 ? r.dets.indexOf(focus) + 1 : 0, focus.conf) + (n > 1 ? `<p class="ai-sec">Todos os ícones da imagem</p>` : "");
   r.dets.forEach((d, i) => {
@@ -3216,4 +3220,42 @@ async function aiRegion(im, b) {
     if (d.alts.length) h += `<p class="ai-mut ai-alts">${d.conf === "alta" ? "Outros parecidos" : "Pode ser também"}: ${d.alts.slice(0, 3).map((a) => A.visionChip(a.kind, a.e)).join(" ")}</p>`;
     return h;
   });
+}
+
+// o que a imagem reconheceu, na forma que a IA usa nas perguntas seguintes
+function visionEntry(d) {
+  const TIER = { amarelo: 1, verde: 2, roxo: 3 };
+  return { kind: d.kind, name: d.e.name, tier: d.kind === "perks" ? TIER[d.color] || 0 : 0, box: d.box };
+}
+// resposta sobre itens da imagem: avaliar usa o motor de builds; o resto é montado na hora pelo explicador
+function aiVisionAnswer(entries, q) {
+  const t = String(q || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const perks = entries.filter((x) => x.kind === "perks");
+  if (/\b(avali\w*|nota|o que (?:voce )?acha|ta boa|esta boa|presta|vale a pena)\b/.test(t) && perks.length >= 3) {
+    const st = aiState();
+    try { const res = aiEngine().answer("avalia essa build: " + perks.map((x) => x.name).join(", "), st.ctx || {}); st.ctx = res.ctx || {}; return res.html; } catch (e) { console.error(e); }
+  }
+  return aiEngine().explainSet(entries, q);
+}
+// pergunta que se refere à última imagem ("dessa print", "essas perks", "a segunda", "a de cima")
+function aiVisionFollow(q) {
+  const st = aiState(), v = st.vision;
+  if (!v || !v.dets || !v.dets.length) return null;
+  const t = q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const refImg = /\b(print|prints|imagem|imagens|foto|screenshot|captura|tela que mandei|que mandei|que enviei)\b/.test(t);
+  const refSet = /\b(essas|esses|dessas|desses|nessas|delas|deles|elas)\b/.test(t) && /\b(perks?|add-?ons?|itens|oferendas?|elas|delas)\b/.test(t);
+  const hint = visionHint(q);
+  // o último assunto da conversa precisa ser a imagem para "a segunda"/"a de cima" valerem sem citar a imagem
+  const lastA = [...st.msgs].reverse().find((m) => m.who === "a");
+  const recent = lastA && /class="ai-vimg"|data-vis/.test(lastA.html || "");
+  if (!refImg && !refSet && !(hint.pos && recent)) return null;
+  const dets = v.dets.map((e, i) => ({ ...e, i }));
+  let pick = dets;
+  if (hint.pos) {
+    const n = hint.pos.n;
+    if (n) pick = dets[n - 1] ? [dets[n - 1]] : dets;
+    else if (dets.every((e) => e.box)) pick = [pickByPos(dets, hint.pos)];
+  }
+  if (hint.kinds) pick = pick.filter((e) => hint.kinds.includes(e.kind)) || pick;
+  return `<span hidden data-vis></span>` + aiVisionAnswer(pick.length ? pick : dets, q);
 }

@@ -420,7 +420,7 @@ export function createVision({ sets, IMG = (p) => p }) {
       if (top.score < min) continue;
       if (!box && ((top.con ?? 1) < 0.3 || (top.ver ?? 9) < 1.9)) continue;
       const [x0, y0, sd] = top.box;
-      dets.push({ ver: top.ver, con: top.con, noise: top.noise, kind: top.kind, e: top.e, score: top.score, alts: res.slice(1, 6).filter((a) => !sameEnt(a, top)), res, box: [x0, y0, x0 + sd, y0 + sd], src: cands[i].src });
+      dets.push({ color: cands[i].src, ver: top.ver, con: top.con, noise: top.noise, kind: top.kind, e: top.e, score: top.score, alts: res.slice(1, 6).filter((a) => !sameEnt(a, top)), res, box: [x0, y0, x0 + sd, y0 + sd], src: cands[i].src });
     }
     // remove repetidos (mesma região achada por dois caminhos)
     dets.sort((a, b) => b.score - a.score);
@@ -463,7 +463,11 @@ export function createVision({ sets, IMG = (p) => p }) {
     const rowH = dets.length ? Math.min(...dets.map((d) => d.box[3] - d.box[1])) * 0.5 : 1;
     dets.sort((a, b) => Math.round(a.box[1] / rowH) - Math.round(b.box[1] / rowH) || a.box[0] - b.box[0]);
     const k = full.k;
-    for (const d of dets) d.box = d.box.map((v) => v / k);
+    for (const d of dets) {
+      // o desenho oficial tem uma margem: no jogo o losango ocupa ~1/1,2 do quadro do desenho
+      if (d.kind === "perks") { const [x0, y0, x1, y1] = d.box, c0 = (x0 + x1) / 2, c1 = (y0 + y1) / 2, r = (x1 - x0) / 2 / 1.2; d.box = [c0 - r, c1 - r, c0 + r, c1 + r]; }
+      d.box = d.box.map((v) => v / k);
+    }
     return { w: im.naturalWidth || im.width, h: im.naturalHeight || im.height, dets };
   }
 

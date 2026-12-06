@@ -887,6 +887,178 @@ export function createAI(DBD, env = {}) {
     return `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf(kind, e)}</span><div><div class="ai-cardh">${num}<b>${esc(dn(e))}</b> <span class="ai-mut">${esc(label.trim())}</span>${cf}</div>${odesc(e)}</div></div></div>`;
   }
   const visionChip = (kind, e) => kind === "perks" ? `<span class="ai-chip" data-ai-perk="${esc(e.name)}"><img src="${esc(e.img)}" alt="">${esc(dn(e))}</span>` : kind === "killers" ? `<span class="ai-chip k" data-ai-killer="${esc(e.name)}"><img src="${esc(e.img)}" alt="">${esc(kdn(e))}</span>` : `<span class="ai-chip"><img src="${esc(e.img)}" alt="">${esc(dn(e))}</span>`;
+  /* ── explicação montada na hora para perks vistas numa imagem ──
+     Lê o que foi perguntado (detalhe, o que faz, quando ativa, números, como usar, juntas, contra), o texto oficial
+     de cada perk (gatilho, efeito, valores por nível, tokens, recarga) e o nível visto no print (cor do losango),
+     e escreve a resposta a partir disso; com várias perks, cruza gatilhos, efeitos e o que falta na combinação. */
+  const ROMAN = ["", "I", "II", "III"];
+  const TIER_COLOR = { amarelo: 1, verde: 2, roxo: 3 };
+  function askAspects(q) {
+    const t = fold(q);
+    const a = {
+      detail: /detalh|complet|aprofund|explica|explique|tudo sobre|minucios/.test(t),
+      what: /o que (ela |elas |essa |essas |cada uma )?faz|fazem|funciona|serve|efeito/.test(t),
+      when: /quando|ativa|dispara|condic|gatilho/.test(t),
+      nums: /numero|quanto|valor|tempo|segundo|porcent|%|nivel|tier/.test(t),
+      use: /como (usar|jogar|aproveitar|tirar)|dica|estrateg|jogar com/.test(t),
+      combo: /junt|combina|sinergia|build|conjunto|todas|loadout/.test(t),
+      counter: /contra|counter|anular|lidar/.test(t),
+    };
+    if (!Object.values(a).some(Boolean)) a.what = a.when = a.nums = true;
+    if (a.detail) a.what = a.when = a.nums = a.use = true;
+    return a;
+  }
+  // o texto oficial em frases, com os valores do nível escolhido no lugar de "a/b/c"
+  function officialSentences(e, tier) {
+    const raw = String(e.desc_pt || e.desc || "").replace(NOFLAV, "").replace(/<p><i>[\s\S]*?<\/i><\/p>/gi, "");
+    const flat = raw.replace(/<li[^>]*>/gi, "\n- ").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(?:ul|p|div)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+    const out = [];
+    let lead = "", group = null;
+    for (let line of flat.split("\n")) {
+      line = line.replace(/\s+/g, " ").trim();
+      if (!line) continue;
+      const item = line.startsWith("- ");
+      if (item) line = line.slice(2);
+      const vals = [];
+      line = line.replace(/(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)\s*(%|s\b|m\b|segundos?|metros?)?/g, (m, a, b, c, u) => {
+        const v = [a, b, c], unit = u || "";
+        vals.push({ v, unit });
+        return tier ? `${v[tier - 1]}${unit}` : `${a}/${b}/${c}${unit}`;
+      });
+      if (/:$/.test(line) && !item) { lead = line.replace(/:$/, ""); group = null; continue; }
+      const isTrig = (t) => /^(quando|sempre que|ao |na primeira|enquanto|depois|apos|após|cada vez|se |toda vez)/i.test(t);
+      if (item && lead) {
+        const part = line.replace(/[.;]$/, "");
+        if (group) { group.parts.push(part.charAt(0).toLowerCase() + part.slice(1)); group.vals.push(...vals); }
+        else { group = { lead, parts: [part.charAt(0).toLowerCase() + part.slice(1)], vals: [...vals], trigger: isTrig(lead) }; out.push(group); }
+        continue;
+      }
+      group = null; lead = "";
+      out.push({ text: line, vals, trigger: isTrig(line) });
+    }
+    for (const g of out) if (g.parts) g.text = `${g.lead}: ${listPt(g.parts)}.`;
+    return out;
+  }
+  const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+  function perkExplain(p, tier, aspects, focusOne) {
+    const role = p.role === "K" ? "killer" : "survivor";
+    const ss = officialSentences(p.e, tier);
+    const trig = Object.keys(p.tags).filter((k) => k.startsWith("trig:") && p.tags[k] >= 1).map((k) => FACETS[k]).filter(Boolean);
+    const eff = Object.keys(p.tags).filter((k) => (k.startsWith("fx:") || k.startsWith("aura:")) && k !== "aura:self").map((k) => FACETS[k]).filter(Boolean);
+    const tokens = (strip(p.e.desc_pt || p.e.desc).match(/(\d+)\s*tokens?/i) || [])[1];
+    const cd = (strip(p.e.desc_pt || p.e.desc).match(/recarga:?\s*(\d+\s*s)/i) || [])[1];
+    let h = `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf("perks", p.e)}</span><div><div class="ai-cardh"><b class="ai-pn" data-ai-perk="${esc(p.name)}">${esc(dn(p.e))}</b> <span class="ai-mut">perk de ${role}${tier ? ` · nível ${ROMAN[tier]} no seu print` : ""}</span>${ownerTag(p)}</div>`;
+    const lines = [];
+    if (aspects.when) {
+      const t = ss.filter((s) => s.trigger);
+      if (t.length) lines.push(`<b>Quando ativa:</b> ${esc(t.map((s) => s.text.replace(/[.:]$/, "")).join("; "))}.`);
+      else if (trig.length) lines.push(`<b>Quando ativa:</b> ${esc(listPt(trig.map((x) => x.replace(/^ativa /, ""))))}.`);
+      else lines.push(`<b>Quando ativa:</b> o efeito vale o tempo todo, sem gatilho.`);
+    }
+    if (aspects.what) {
+      const ef = ss.filter((s) => !s.trigger);
+      if (ef.length) lines.push(`<b>O que faz:</b> ${esc(ef.map((s) => s.text.replace(/[.:]$/, "")).join("; "))}.`);
+      if (eff.length) lines.push(`<b>Em resumo:</b> ${esc(listPt(eff))}${trig.length ? `; dispara ${esc(listPt(trig.map((x) => x.replace(/^ativa /, "").replace(/^envolve /, "com "))))}` : ""}.`);
+    }
+    if (aspects.nums) {
+      const nums = ss.flatMap((s) => s.vals);
+      const parts = nums.map(({ v, unit }) => tier ? `${v[tier - 1]}${unit} no nível ${ROMAN[tier]} (no I é ${v[0]}${unit}, no II ${v[1]}${unit})` : `${v[0]}${unit} / ${v[1]}${unit} / ${v[2]}${unit} nos níveis I, II e III`);
+      if (tokens) parts.push(`começa com ${tokens} tokens, ou seja, o efeito tem uso limitado na partida`);
+      if (cd) parts.push(`recarga de ${cd} entre um uso e outro`);
+      if (parts.length) lines.push(`<b>Números:</b> ${esc(parts.join("; "))}.`);
+    }
+    if (aspects.use) {
+      const tips = [];
+      if (p.tags["trig:hook"] && /Scourge/.test(p.name)) tips.push("os ganchos Scourge aparecem em branco: levar o survivor até eles, em vez do gancho mais perto, é o que faz a perk render");
+      else if (p.tags["trig:hook"]) tips.push("rende mais com ganchos frequentes, então combina com um estilo agressivo de enganchar rápido");
+      const unhookS = ss.find((x) => /desengancha|resgat/i.test(x.text));
+      if (unhookS && /aura|vê|ve /i.test(unhookS.text)) tips.push(p.role === "K" ? "a informação chega no resgate: afastar-se do gancho e deixar o resgate acontecer faz você saber na hora onde estão os outros" : "use logo depois do resgate, quando o killer costuma voltar");
+      else if (unhookS && /scourge/i.test(unhookS.text)) tips.push("cada resgate transforma aquele gancho em Scourge, então os ganchos Scourge aumentam ao longo da partida");
+      if (p.tags["trig:locker"]) tips.push(p.role === "K" ? "revistar armários perto de geradores e loops vira uma varredura de informação" : "fique perto de armários para ter onde se esconder");
+      const startS = ss.find((x) => /^quando o trial come/i.test(x.text));
+      if (startS && /ganchos/i.test(startS.text)) tips.push("os ganchos Scourge já estão no mapa desde o início: vale olhar onde ficaram antes do primeiro survivor cair");
+      else if (startS && /tokens?/i.test(startS.text)) tips.push("os tokens vêm prontos no início da partida");
+      else if (p.tags["trig:start"]) tips.push("o efeito já vale desde o início da partida");
+      if (tokens) tips.push(`os ${tokens} tokens acabam: guarde para os momentos que mais pesam`);
+      if (cd) tips.push(`a recarga de ${cd} pede espaçar o uso`);
+      if (p.tags["fx:regress"] || /regred/i.test(strip(p.e.desc_pt || p.e.desc))) tips.push("o atraso é maior se o gerador com mais progresso estiver bem adiantado");
+      if (!tips.length) tips.push("o valor vem de usar o gatilho dela no momento certo da partida");
+      lines.push(`<b>Como aproveitar:</b> ${esc(tips.join("; "))}.`);
+    }
+    if (aspects.counter) { const ct = counterOfPerk(p); if (ct.length) lines.push(`<b>${p.role === "K" ? "Como os survivors lidam" : "Como o killer lida"}:</b> ${esc(ct.join(" "))}`); }
+    h += lines.map((l) => `<div class="ai-why">${l}</div>`).join("");
+    if (focusOne || aspects.detail) h += `<details class="ai-off"><summary>Texto oficial</summary>${odesc(p.e)}</details>`;
+    return h + `</div></div></div>`;
+  }
+  function setAnalysis(list, aspects) {
+    if (list.length < 2) return "";
+    const role = list[0].p.role, same = list.every((x) => x.p.role === role);
+    const out = [];
+    // gatilhos em comum: o mesmo momento dispara várias
+    const byTrig = new Map();
+    for (const { p } of list) for (const k of Object.keys(p.tags)) if (k.startsWith("trig:") && p.tags[k] >= 1) { if (!byTrig.has(k)) byTrig.set(k, []); byTrig.get(k).push(p); }
+    // trechos em comum nas frases de efeito (o mesmo alvo, o mesmo objeto): sinergia lida do próprio texto
+    const STOP = new Set("o a os as um uma de do da dos das e em no na nos nas por para com que se seu sua você voce ao à é ele ela".split(" "));
+    const words = (t) => fold(t).replace(/[^a-z0-9% ]+/g, " ").split(/\s+/).filter(Boolean);
+    const common = (a, b) => {
+      const A = words(a), Bw = words(b); let best = [];
+      for (let i = 0; i < A.length; i++) for (let j = 0; j < Bw.length; j++) {
+        let k = 0; while (i + k < A.length && j + k < Bw.length && A[i + k] === Bw[j + k]) k++;
+        const run = A.slice(i, i + k); while (run.length && STOP.has(run[run.length - 1])) run.pop(); while (run.length && STOP.has(run[0])) run.shift();
+        if (run.filter((w) => !STOP.has(w)).length >= 2 && run.join(" ").length > best.join(" ").length) best = run;
+      }
+      return best.join(" ");
+    };
+    const effOf = (p) => officialSentences(p.e, 0).filter((x) => !/viram ganchos scourge|tokens?\.?$/i.test(x.text)).map((x) => x.text).join(" ");
+    const MOMENT = { "trig:hook": "enganchar", "trig:unhook": "o resgate do gancho", "trig:down": "derrubar", "trig:hit": "acertar um golpe", "trig:gen-done": "um gerador terminar", "trig:gen-kick": "chutar um gerador", "trig:chase": "a perseguição", "trig:locker": "os armários", "trig:heal": "a cura", "trig:repair": "o conserto" };
+    for (const [k, ps] of byTrig) {
+      if (ps.length < 2 || k === "trig:start" || !MOMENT[k]) continue;
+      out.push(`${listPt(ps.map((p) => dn(p.e)))} reagem ao mesmo momento (${MOMENT[k]}): ${ps.length === 2 ? "as duas disparam" : "as " + ps.length + " disparam"} juntas, então um único ${k === "trig:hook" ? "gancho" : "momento"} rende ${ps.length} efeitos.`);
+      for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+        const c = common(effOf(ps[i]), effOf(ps[j]));
+        if (c && !/gancho scourge|ganchos scourge|survivor/.test(c)) out.push(`${dn(ps[i].e)} e ${dn(ps[j].e)} falam do mesmo alvo ("${c}"): os dois efeitos caem sobre ele ao mesmo tempo.`);
+      }
+    }
+    const scourge = list.filter(({ p }) => p.scourge);
+    if (scourge.length >= 2) out.push(`${scourge.length} delas são Scourge Hook: todas dependem de enganchar nos ganchos Scourge (brancos), então a build inteira gira em torno de levar os survivors até esses ganchos.`);
+    // o que a combinação cobre e o que falta
+    if (same) {
+      const sum = {};
+      for (const { p } of list) for (const [f, w] of Object.entries(p.tags)) if (FUNCS[role][f]) sum[f] = (sum[f] || 0) + w;
+      const have = Object.entries(sum).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([f]) => fname(role, f));
+      const need = role === "K" ? ["slow", "chase"] : ["second", "heal", "chase"];
+      const miss = need.filter((f) => FUNCS[role][f] && !(sum[f] >= 2)).map((f) => FUNCS[role][f].d || fname(role, f));
+      if (have.length) out.push(`Juntas, cobrem ${listPt(have)}.`);
+      if (miss.length) out.push(`O que falta nessa combinação: algo que ${listPt(miss.map((d) => d.replace(/^(faz|encurta|aguentar|cura|saber)/, (m) => m)))}.`);
+    }
+    // efeitos repetidos
+    const auras = new Map();
+    for (const { p } of list) for (const k of Object.keys(p.tags)) if (k.startsWith("aura:") && k !== "aura:self") { if (!auras.has(k)) auras.set(k, []); auras.get(k).push(p); }
+    for (const [k, ps] of auras) if (ps.length >= 2) out.push(`${listPt(ps.map((p) => dn(p.e)))} dão ${FACETS[k]}; uma pode cobrir a outra em momentos diferentes da partida.`);
+    for (const [a, b, why] of syn) if (list.some((x) => x.p === a) && list.some((x) => x.p === b)) out.push(`${dn(a.e)} + ${dn(b.e)}: ${why}.`);
+    if (!out.length) return "";
+    return `<p class="ai-sec">${aspects.combo ? "Como elas funcionam juntas" : "Entre elas"}</p><ul>${out.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
+  }
+  // entries: [{ kind, name, tier }] na ordem da imagem; q: o que foi perguntado
+  function explainSet(entries, q) {
+    const aspects = askAspects(q);
+    const list = entries.filter((x) => x.kind === "perks").map((x) => ({ p: perkBy.get(fold(x.name)), tier: x.tier || 0 })).filter((x) => x.p);
+    const others = entries.filter((x) => x.kind !== "perks");
+    let h = "";
+    if (list.length) {
+      const tiers = [...new Set(list.map((x) => x.tier).filter(Boolean))];
+      const lvl = tiers.length === 1 ? (list.length === 1 ? `, no nível ${ROMAN[tiers[0]]} pela cor do losango,` : `, todas no nível ${ROMAN[tiers[0]]} pela cor do losango,`) : "";
+      h += `<p>${list.length === 1 ? "A perk do print" : `As ${list.length} perks do print`}${lvl} ${aspects.detail ? "em detalhes" : "pelo texto oficial"}:</p>`;
+      h += list.map(({ p, tier }) => perkExplain(p, tier, aspects, list.length === 1)).join("");
+      if (aspects.combo || aspects.detail || list.length >= 3) h += setAnalysis(list, aspects);
+    }
+    for (const o of others) {
+      const pool = { addons: DBD.addons, items: DBD.items, offerings: DBD.offerings, killers: DBD.killers }[o.kind] || [];
+      const e = pool.find((x) => x.name === o.name);
+      if (e) h += visionCard(o.kind, e, 0, "alta");
+    }
+    return h || `<p>Não achei perks dessa imagem para explicar.</p>`;
+  }
   function itemInfo(i, kind) {
     return `<p><span class="ai-chip"><img src="${esc(i.img)}" alt="">${esc(dn(i))}</span> <span class="ai-mut">${kind === "offering" ? "oferenda" : "item"} ${esc(i.rarity || "")}</span></p><p>${esc(strip(i.desc_pt || i.desc))}</p>`;
   }
@@ -1322,5 +1494,5 @@ export function createAI(DBD, env = {}) {
     return out(`<p>Não consegui entender essa pergunta${got.length ? ` (entendi: ${esc(got.join("; "))})` : ""}. Tente de outro jeito, por exemplo:</p><ul><li>"build anti gen para killer"</li><li>"build de survivor para cura e aura"</li><li>"o que faz Lithe?"</li><li>"como jogar contra a Nurse"</li><li>"quais perks bloqueiam gerador?"</li><li>"o que é Hemorragia?"</li></ul>`);
   }
 
-  return { answer, greet, perks, optimize, makeParams, findEntities, visionCard, visionChip };
+  return { answer, greet, perks, optimize, makeParams, findEntities, visionCard, visionChip, explainSet };
 }

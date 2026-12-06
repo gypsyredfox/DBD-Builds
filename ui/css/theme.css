@@ -947,3 +947,4 @@ label.set-row:hover { background: rgba(255, 255, 255, .04); }
 .ai-att-t { flex: 1; font-size: 12px; color: var(--ink-2); line-height: 1.35; }
 .ai-att-x { flex: none; width: 26px; height: 26px; border-radius: 50%; font-size: 16px; color: var(--ink-2); background: var(--slab-4); }
 .ai-att-x:hover { color: var(--ink); }
+.ai-off { margin-top: 6px; } .ai-off summary { cursor: pointer; font-size: 12px; color: var(--ink-3, #9aa0aa); }

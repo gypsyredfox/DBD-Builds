@@ -225,7 +225,7 @@ export function mergeExtra(DBD, x) {
   for (const [kind, map] of Object.entries(x.changed || {})) {
     for (const e of DBD[kind] || []) {
       const c = map[e.name];
-      if (c) { c.desc = noFlavor(c.desc); e.en = strip(c.desc); e.desc = c.desc; e.desc_en = c.desc; e.changed = true; if (c.mods && c.mods.length) e.mods = c.mods; }
+      if (c) { if (!e.prevDesc) { e.prevDesc = noFlavor(e.desc_en || e.desc); e.prevMods = e.mods; } c.desc = noFlavor(c.desc); e.en = strip(c.desc); e.desc = c.desc; e.desc_en = c.desc; e.changed = true; if (c.mods && c.mods.length) e.mods = c.mods; }
     }
   }
   // 13. traduções feitas depois (pt-BR) para o que chegou em inglês

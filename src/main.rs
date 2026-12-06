@@ -9,6 +9,127 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 /// Build mostrada na mini janela (JSON preparado pela janela principal).
 struct MiniState(Mutex<String>);
 
+/* ───────────── IA local de texto (opcional): llama.cpp ao lado do programa ─────────────
+   Nada vem dentro do EXE. Se o usuário ligar a opção, baixa o llama-server (GitHub, ggml-org/llama.cpp)
+   e um modelo pequeno (Qwen2.5 1.5B, ~1,1 GB) para a pasta de dados do programa, e roda em 127.0.0.1.
+   Ele só reescreve em texto corrido o que o motor da IA já calculou. */
+struct LlmState(Mutex<Option<std::process::Child>>);
+const LLM_PORT: u16 = 8765;
+const LLM_MODEL_URL: &str = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf";
+
+fn llm_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("ia-local");
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d)
+}
+fn llm_server_exe(dir: &PathBuf) -> Option<PathBuf> {
+    fn walk(p: &PathBuf, depth: u32) -> Option<PathBuf> {
+        let rd = fs::read_dir(p).ok()?;
+        for e in rd.flatten() {
+            let q = e.path();
+            if q.is_file() && q.file_name().map(|n| n.eq_ignore_ascii_case("llama-server.exe")).unwrap_or(false) { return Some(q); }
+            if q.is_dir() && depth < 3 { if let Some(f) = walk(&q, depth + 1) { return Some(f); } }
+        }
+        None
+    }
+    walk(&dir.join("bin"), 0)
+}
+fn download_to(app: &tauri::AppHandle, url: &str, dst: &PathBuf, stage: &str) -> Result<(), String> {
+    use std::io::{Read, Write};
+    let agent = ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(30)).build();
+    let resp = agent.get(url).set("User-Agent", "DBDBuilds").call().map_err(|e| format!("download falhou: {e}"))?;
+    let total: u64 = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let tmp = dst.with_extension("part");
+    let mut out = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    let mut rd = resp.into_reader();
+    let mut buf = vec![0u8; 1 << 16];
+    let (mut done, mut last) = (0u64, 0u64);
+    loop {
+        let n = rd.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 { break; }
+        out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+        done += n as u64;
+        if done - last > 4 << 20 { last = done; let _ = app.emit("llm-progress", serde_json::json!({ "stage": stage, "done": done, "total": total })); }
+    }
+    drop(out);
+    if total > 0 && done < total { return Err("download incompleto".into()); }
+    fs::rename(&tmp, dst).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn llm_status(app: tauri::AppHandle, state: tauri::State<LlmState>) -> Result<serde_json::Value, String> {
+    let d = llm_dir(&app)?;
+    let running = state.0.lock().map(|mut c| match c.as_mut() { Some(ch) => ch.try_wait().ok().flatten().is_none(), None => false }).unwrap_or(false);
+    Ok(serde_json::json!({ "server": llm_server_exe(&d).is_some(), "model": d.join("model.gguf").exists(), "running": running, "dir": d.to_string_lossy() }))
+}
+
+#[tauri::command]
+async fn llm_install(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let d = llm_dir(&app)?;
+        if llm_server_exe(&d).is_none() {
+            let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(60)).build();
+            let rel: serde_json::Value = agent.get("https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10").set("User-Agent", "DBDBuilds")
+                .call().map_err(|e| format!("não achei o llama.cpp: {e}"))?.into_string().map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))?;
+            let mut url: Option<String> = None;
+            for r in rel.as_array().cloned().unwrap_or_default() {
+                for a in r["assets"].as_array().cloned().unwrap_or_default() {
+                    let n = a["name"].as_str().unwrap_or("");
+                    if n.starts_with("llama-b") && n.ends_with("-bin-win-cpu-x64.zip") { url = a["browser_download_url"].as_str().map(String::from); break; }
+                }
+                if url.is_some() { break; }
+            }
+            let url: String = url.ok_or_else(|| "não achei a versão do llama.cpp para Windows".to_string())?;
+            let zip = d.join("llama.zip");
+            download_to(&app, &url, &zip, "programa")?;
+            let bin = d.join("bin");
+            let _ = fs::create_dir_all(&bin);
+            let mut cmd = std::process::Command::new("tar");
+            cmd.args(["-xf", &zip.to_string_lossy(), "-C", &bin.to_string_lossy()]);
+            #[cfg(windows)]
+            { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
+            let st = cmd.status().map_err(|e| format!("não consegui extrair: {e}"))?;
+            if !st.success() { return Err("não consegui extrair o llama.cpp".into()); }
+            let _ = fs::remove_file(&zip);
+        }
+        let model = d.join("model.gguf");
+        if !model.exists() { download_to(&app, LLM_MODEL_URL, &model, "modelo")?; }
+        let _ = app.emit("llm-progress", serde_json::json!({ "stage": "pronto", "done": 1, "total": 1 }));
+        Ok(())
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn llm_start(app: tauri::AppHandle, state: tauri::State<LlmState>) -> Result<(), String> {
+    let d = llm_dir(&app)?;
+    let exe = llm_server_exe(&d).ok_or("a IA local não está instalada")?;
+    let mut g = state.0.lock().map_err(|e| e.to_string())?;
+    if let Some(ch) = g.as_mut() { if ch.try_wait().ok().flatten().is_none() { return Ok(()); } }
+    let threads = std::thread::available_parallelism().map(|n| (n.get() / 2).max(2)).unwrap_or(4);
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(["-m", &d.join("model.gguf").to_string_lossy(), "--host", "127.0.0.1", "--port", &LLM_PORT.to_string(), "-c", "4096", "-t", &threads.to_string()]);
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
+    *g = Some(cmd.spawn().map_err(|e| format!("não consegui iniciar a IA local: {e}"))?);
+    Ok(())
+}
+
+#[tauri::command]
+fn llm_stop(state: tauri::State<LlmState>) -> Result<(), String> {
+    if let Some(mut ch) = state.0.lock().map_err(|e| e.to_string())?.take() { let _ = ch.kill(); }
+    Ok(())
+}
+
+#[tauri::command]
+async fn llm_chat(body: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(180)).build();
+        let r = agent.post(&format!("http://127.0.0.1:{LLM_PORT}/v1/chat/completions")).set("Content-Type", "application/json")
+            .send_string(&body).map_err(|e| format!("a IA local não respondeu: {e}"))?;
+        r.into_string().map_err(|e| e.to_string())
+    }).await.map_err(|e| e.to_string())?
+}
+
 /// Onde ficam os perfis salvos. DBDB_DATA_DIR troca o local (testes isolados).
 fn data_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = match std::env::var("DBDB_DATA_DIR") {
@@ -627,12 +748,16 @@ fn main() {
                 .build(),
         )
         .manage(MiniState(Mutex::new(String::new())))
+        .manage(LlmState(Mutex::new(None)))
         .on_window_event(|w, e| {
             // fechar a janela principal também fecha a mini janela (para o programa sair de verdade)
             if w.label() == "main" {
                 if let tauri::WindowEvent::Destroyed = e {
                     if let Some(m) = w.app_handle().get_webview_window("mini") {
                         let _ = m.destroy();
+                    }
+                    if let Some(st) = w.app_handle().try_state::<LlmState>() {
+                        if let Ok(mut g) = st.0.lock() { if let Some(mut ch) = g.take() { let _ = ch.kill(); } }
                     }
                 }
             }
@@ -644,7 +769,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_data, save_data, data_location, open_url, fetch_text, fetch_image, load_extra, save_extra, save_backup, reveal_backup, save_png, save_png_as, image_folder, reset_image_folder, save_profile_as, auto_backup, open_mini, update_mini, mini_data, mini_open, set_zoom, set_hotkey, app_update_check, app_update_install, app_version])
+        .invoke_handler(tauri::generate_handler![load_data, save_data, data_location, open_url, fetch_text, fetch_image, load_extra, save_extra, save_backup, reveal_backup, save_png, save_png_as, image_folder, reset_image_folder, save_profile_as, auto_backup, open_mini, update_mini, mini_data, mini_open, set_zoom, set_hotkey, app_update_check, app_update_install, app_version, llm_status, llm_install, llm_start, llm_stop, llm_chat])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o DBD Builds");
 }

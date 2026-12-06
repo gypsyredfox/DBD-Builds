@@ -5,6 +5,7 @@
 //    sinergias e conflitos como duas perks de exaustão) e explica cada escolha com o texto oficial;
 // 4. responde sobre perks, killers, add-ons, itens, oferendas, mapas, mecânicas e dicas usando todos os dados do programa.
 import { FUNCS, PERKS, SYNERGY, KILLERS as KPROF, GLOSSARY, LEXICON, STRATEGIES } from "./ai_kb.js";
+import { extendAI } from "./ai_more.js";
 
 const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const norm = (s) => " " + fold(s).replace(/[’`´]/g, "'").replace(/[^a-z0-9'&:+]+/g, " ").replace(/\s+/g, " ").trim() + " ";
@@ -346,6 +347,37 @@ export function createAI(DBD, env = {}) {
     return { want, order: order.map((o) => o.f).filter((f) => !seenF.has(f) && seenF.add(f)) };
   }
 
+  // acha cada trecho negado e o que ele nega (funções e cenários); devolve a pergunta sem esses trechos
+  const NEG_STOP = new Set(["e", "mas", "porem", "para", "pra", "pro", "com", "que", "so", "apenas", "build", "builds", "killer", "survivor", "de", "nem"]);
+  function negFuncs(q) {
+    const funcs = new Set();
+    let out = q;
+    const re = / (sem|nada de|tirando|exceto|menos|nao quero|nao use|without|nem|evitando|evite) /g;
+    let m;
+    while ((m = re.exec(q))) {
+      const start = m.index + 1, after = q.slice(m.index + m[0].length).trim().split(" ");
+      const span = [];
+      for (const w of after) {
+        if (span.length && NEG_STOP.has(w) && !(w === "de" && /^perks?$/.test(span[span.length - 1]))) break;
+        if (!span.length && /^(nenhum\w*|perks?|perk|usar|efeitos?|o|a|os|as|de|tipo)$/.test(w)) { span.push(w); continue; }
+        span.push(w);
+        if (span.filter((x) => !/^(nenhum\w*|perks?|usar|efeitos?|o|a|os|as|de|tipo)$/.test(x)).length >= 3) break;
+      }
+      const txt = " " + span.join(" ") + " ";
+      let hit = false;
+      for (const [rx, f] of LEXICON) if (rx.test(txt) && !["hook", "totem", "exh"].includes(f)) { funcs.add(f); hit = true; }
+      for (const [rx, f] of QFACETS) if (rx.test(txt) && !f.startsWith("trig:")) { funcs.add(f); hit = true; }
+      if (/\b(cura|curar|heal)/.test(txt)) { funcs.add("heal"); funcs.add("selfheal"); }
+      if (hit) { const end = start + m[1].length + 1 + span.join(" ").length; out = out.slice(0, start) + " ".repeat(Math.max(0, end - start)) + out.slice(end); }
+    }
+    return { q: out.replace(/\s+/g, " "), funcs: [...funcs] };
+  }
+  // a perk faz aquilo que foi negado?
+  function exHit(p, f) {
+    if (f === "aura") return (p.tags.aura || 0) >= 2 || Object.keys(p.tags).some((k) => k.startsWith("aura:") && k !== "aura:self" && p.tags[k] >= 1);
+    if (f.includes(":")) return (p.tags[f] || 0) >= 1;
+    return (p.tags[f] || 0) >= 2;
+  }
   /* cenários pedidos na pergunta (pt e en) */
   const QFACETS = [
     [/aura (?:d[oa]s? |de )?(?:killer|assassino|matador)|ver (?:o )?(?:killer|assassino)|onde (?:esta )?o (?:killer|assassino)|killer'?s aura/, "aura:killer"],
@@ -456,6 +488,7 @@ export function createAI(DBD, env = {}) {
     if (P.beginner && (p.hex || /obsess/i.test(p.e.en || ""))) s -= 1.5;
     if (P.solo && p.tags.solo) s += p.tags.solo * 1.5;
     if (P.fun) s += ((hash(p.name + P.seed) % 100) / 100) * 6 - p.tier * 0.6;
+    if (P.cheap && env.ownerCost) s -= Math.min(4, env.ownerCost(p.e.owner) / 150);
     return s;
   }
   function hash(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -483,6 +516,8 @@ export function createAI(DBD, env = {}) {
     if (P.noBoon) pool = pool.filter((p) => !p.boon);
     if (P.noScourge) pool = pool.filter((p) => !p.scourge);
     if (P.noExh) pool = pool.filter((p) => !(p.tags.exh >= 3));
+    if (P.exF && P.exF.length) pool = pool.filter((p) => !P.exF.some((f) => exHit(p, f)));
+    if (P.cheap && env.ownerCost) pool.forEach((p) => { p._cost = env.ownerCost(p.e.owner); });
     if (P.owned && P.ownedSet && P.ownedSet.size) pool = pool.filter((p) => P.ownedSet.has(p.name) || !p.e.owner);
     pool = pool.filter((p) => !P.exclude.has(p.name));
     const must = P.include.map((n) => perkBy.get(fold(n))).filter((p) => p && p.role === P.role).slice(0, 4);
@@ -522,13 +557,15 @@ export function createAI(DBD, env = {}) {
     if (o.c.swf && role === "S") { want.gen = (want.gen || 0) + 0.5; }
     // funções que só existem do outro lado não contam
     for (const f of Object.keys(want)) if (!validFor(role, f)) delete want[f];
+    for (const f of o.c.exF || []) delete want[f];
     const required = asked ? order.filter((f) => validFor(role, f)) : [];
     return {
       role, want, caps, required, kprof, killer: o.killer || null, order,
       tierW: o.c.fun ? 0.4 : o.c.meta ? 2.4 : o.c.beginner ? 1.8 : 1.5,
       relevanceMul: asked ? 1.6 : 1, fun: o.c.fun, beginner: o.c.beginner, solo: o.c.solo && role === "S", seed: o.seed || "",
       noHex: o.c.noHex, noExh: o.c.noExh, noBoon: o.c.noBoon, noScourge: o.c.noScourge, owned: o.c.owned, ownedSet: env.owned ? new Set(env.owned()) : null,
-      include: o.include || [], exclude: new Set(o.exclude || []), noSlowOk: asked && !("slow" in want) && order.length > 0,
+      include: o.include || [], exclude: new Set(o.exclude || []), noSlowOk: (asked && !("slow" in want) && order.length > 0) || (o.c.exF || []).some((f) => ["slow", "regress", "block"].includes(f)),
+      exF: o.c.exF || [], cheap: !!o.c.cheap,
     };
   }
 
@@ -557,6 +594,7 @@ export function createAI(DBD, env = {}) {
     return parts.join("; ") + ".";
   }
 
+  const STYLE_WANT = { agressivo: { K: { chase: 3, exposed: 2, snowball: 1 }, S: { chase: 3, altruism: 2 } }, furtivo: { K: { stealth: 3, aura: 2 }, S: { stealth: 3, info: 2 } }, suporte: { K: { slow: 3, info: 2 }, S: { heal: 3, altruism: 2 } } };
   const PLAY = {
     K: {
       slow: "Os efeitos de atraso rendem mais se você enganchar cedo e espalhar ganchos entre survivors diferentes; não perca tempo defendendo um gerador que já está quase pronto.",
@@ -777,6 +815,8 @@ export function createAI(DBD, env = {}) {
     if (P.noHex) rs.push("sem Hex"); if (P.noExh) rs.push("sem exaustão"); if (P.noBoon) rs.push("sem Boon"); if (P.noScourge) rs.push("sem Scourge Hook");
     if (P.role === "S" && P.order.some((f) => /_ally$/.test(f))) rs.push("protegendo o outro jogador");
     else if (P.role === "S" && P.order.some((f) => ["antitunnel", "antislug", "anticamp", "second", "selfheal"].includes(f))) rs.push("tudo para você");
+    if (P.exF && P.exF.length) rs.push("sem perks de " + listPt([...new Set(P.exF.map((f) => fname(P.role, f)))]));
+    if (P.cheap) rs.push("priorizando perks gerais e de personagens baratos");
     if (P.solo) rs.push("pensada para solo queue"); if (P.beginner) rs.push("fácil de usar"); if (P.fun) rs.push("fora do meta"); if (P.owned) rs.push("só com as perks que você marcou como suas");
     if (P.include.length) rs.push("com " + P.include.map((n) => dn(perkBy.get(fold(n)).e)).join(", "));
     if ((P.shownExclude || P.exclude).size) rs.push("sem " + [...(P.shownExclude || P.exclude)].map((n) => dn((perkBy.get(fold(n)) || { e: { name: n } }).e)).join(", "));
@@ -871,6 +911,15 @@ export function createAI(DBD, env = {}) {
   function visionCard(kind, e, n, conf) {
     const cf = conf === "alta" ? "" : `<span class="ai-conf ${conf}">${conf === "media" ? "provável" : "incerto"}</span>`;
     const num = n ? `<span class="ai-n">${n}</span> ` : "";
+    if (kind === "survivors") {
+      const ps = perks.filter((p) => p.e.owner === e.name);
+      return `<div class="ai-bp"><div class="ai-card"><span class="ai-tile"><img class="ai-ic" src="${esc(e.img)}" alt=""></span><div><div class="ai-cardh">${num}<b>${esc(e.name)}</b> <span class="ai-mut">survivor</span>${cf}</div>${ps.length ? `<div class="ai-mut">Perks dele(a): ${ps.map((p) => chip(p)).join(" ")}</div>` : ""}</div></div></div>`;
+    }
+    if (kind === "status") {
+      const g = GLOSSARY.find((x) => x.k.some((k) => fold(k) === fold(e.name) || fold(k) === fold(e.name_pt || "")));
+      const EXTRA_ST = { Blessed: "Survivor dentro da área de um Boon: recebe o efeito do totem abençoado.", Bloodlust: "O killer ganha velocidade aos poucos numa perseguição longa (níveis depois de 15, 25 e 35 s); some ao acertar, quebrar pallet ou ser atordoado.", Cursed: "Survivor afetado por um Hex: o efeito dura enquanto o totem do Hex estiver aceso.", Luck: "Aumenta a chance de se soltar do gancho sozinho e de achar itens melhores nos baús.", Madness: "Loucura do Doctor: o survivor grita, recebe skill checks extras e vê ilusões.", Revealed: "Sua aura está visível para o killer." };
+      return `<div class="ai-bp"><div class="ai-card"><span class="ai-tile"><img class="ai-ic" src="${esc(e.img)}" alt=""></span><div><div class="ai-cardh">${num}<b>${esc(e.name_pt || e.name)}</b> <span class="ai-mut">efeito de status (${esc(e.name)})</span>${cf}</div><div class="ai-why">${esc(g ? g.d : EXTRA_ST[e.name] || "Efeito de status do jogo.")}</div></div></div></div>`;
+    }
     if (kind === "killers") return `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${env.ktile ? env.ktile(e) : `<img class="ai-ic" src="${esc(e.img)}" alt="">`}</span><div><div class="ai-cardh">${num}<b class="ai-pn" data-ai-killer="${esc(e.name)}">${esc(kdn(e))}</b> <span class="ai-mut">killer</span>${cf}</div><div class="ai-mut">Poder: ${esc(e.power_pt || e.power || "")}</div></div></div></div>`;
     let label = "", act = "";
     if (kind === "perks") {
@@ -886,7 +935,7 @@ export function createAI(DBD, env = {}) {
     else if (kind === "offerings") label = `oferenda ${RAR_F(e.rarity)}${e.role === "K" ? " de killer" : e.role === "S" ? " de survivor" : ""}`;
     return `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf(kind, e)}</span><div><div class="ai-cardh">${num}<b>${esc(dn(e))}</b> <span class="ai-mut">${esc(label.trim())}</span>${cf}</div>${odesc(e)}</div></div></div>`;
   }
-  const visionChip = (kind, e) => kind === "perks" ? `<span class="ai-chip" data-ai-perk="${esc(e.name)}"><img src="${esc(e.img)}" alt="">${esc(dn(e))}</span>` : kind === "killers" ? `<span class="ai-chip k" data-ai-killer="${esc(e.name)}"><img src="${esc(e.img)}" alt="">${esc(kdn(e))}</span>` : `<span class="ai-chip"><img src="${esc(e.img)}" alt="">${esc(dn(e))}</span>`;
+  const visionChip = (kind, e) => kind === "status" || kind === "survivors" ? `<span class="ai-chip"><img src="${esc(e.img)}" alt="">${esc(e.name_pt || e.name)}</span>` : kind === "perks" ? `<span class="ai-chip" data-ai-perk="${esc(e.name)}"><img src="${esc(e.img)}" alt="">${esc(dn(e))}</span>` : kind === "killers" ? `<span class="ai-chip k" data-ai-killer="${esc(e.name)}"><img src="${esc(e.img)}" alt="">${esc(kdn(e))}</span>` : `<span class="ai-chip"><img src="${esc(e.img)}" alt="">${esc(dn(e))}</span>`;
   /* ── explicação montada na hora para perks vistas numa imagem ──
      Lê o que foi perguntado (detalhe, o que faz, quando ativa, números, como usar, juntas, contra), o texto oficial
      de cada perk (gatilho, efeito, valores por nível, tokens, recarga) e o nível visto no print (cor do losango),
@@ -1069,15 +1118,15 @@ export function createAI(DBD, env = {}) {
 
   /* ───────────── busca por texto (pergunta livre) ───────────── */
   const docs = [];
-  const addDoc = (title, body, kind) => docs.push({ title, body, kind, toks: tokens(title + " " + body) });
+  const addDoc = (title, body, kind, extra = "") => docs.push({ title, body, kind, toks: tokens(title + " " + body + " " + extra) });
   function tokens(s) { return norm(s).trim().split(" ").filter((w) => w.length > 2 && !STOPW.has(w)); }
   const STOPW = new Set("que para com uma por dos das nos nas the and you your are for with sem mais muito como qual quais quando onde isso essa esse este esta ele ela eles elas seu sua seus suas sao ser ter tem voce pra pro meu minha uma umas uns not this that from have has will can".split(" "));
-  for (const g of GLOSSARY) addDoc(g.t, g.d + " " + g.k.join(" "), "glossary");
+  for (const g of GLOSSARY) addDoc(g.t, g.d, "glossary", g.k.join(" "));
   for (const e of G.EFFECTS || []) addDoc(e.t, e.d + (e.fix ? " " + e.fix : ""), "effect");
-  for (const [side, arr] of [["survivor", G.SURVIVOR], ["killer", G.KILLER]]) for (const grp of arr || []) for (const t of grp.tips || []) addDoc(t.t, t.d + ` ${side} ${grp.g}`, "tip-" + side);
-  for (const t of G.BP_TIPS || []) if (t && (t.t || t.d)) addDoc(t.t || "Bloodpoints", (t.d || "") + " bloodpoints bp", "bp");
+  for (const [side, arr] of [["survivor", G.SURVIVOR], ["killer", G.KILLER]]) for (const grp of arr || []) for (const t of grp.tips || []) addDoc(t.t, t.d, "tip-" + side, `${side} ${grp.g}`);
+  for (const t of G.BP_TIPS || []) if (t && (t.t || t.d)) addDoc(t.t || "Bloodpoints", t.d || "", "bp", "bloodpoints bp");
   for (const t of G.NUMBERS || []) if (t && typeof t === "object") addDoc(t.t || t.k || "Números", Object.values(t).filter((v) => typeof v === "string").join(" "), "number");
-  for (const m of mapsFlat) addDoc(m.n, (Array.isArray(m.d) ? m.d.join(" ") : m.d) + " mapa " + m.realm, "map");
+  for (const m of mapsFlat) addDoc(m.n, (Array.isArray(m.d) ? m.d : [m.d]).map((t) => String(t).replace(/^S:\s*/, "Survivor: ").replace(/^K:\s*/, "Killer: ")).join(" "), "map", "mapa " + m.realm);
   const df = new Map();
   for (const d of docs) for (const w of new Set(d.toks)) df.set(w, (df.get(w) || 0) + 1);
   function search(q, n = 3) {
@@ -1115,6 +1164,10 @@ export function createAI(DBD, env = {}) {
     // o nome de uma perk/killer não é pedido de função ("Hex: Plaything" não pede totens)
     let qf = q;
     for (const e of ents) qf = qf.slice(0, e.at + 1) + " ".repeat(e.n.length) + qf.slice(e.at + 1 + e.n.length);
+    const NEG = negFuncs(qf);
+    qf = NEG.q;
+    if (NEG.funcs.length) c.exF = NEG.funcs;
+    if (/\b(mais barat\w*|barat[ao]s?|sem dlc|gratis|de graca|free)\b/.test(q)) c.cheap = true;
     let { want, order } = detectFuncs(qf, role0);
     const perkEnts = ents.filter((e) => e.kind === "perk").map((e) => e.ref);
     const killerEnt = ents.find((e) => e.kind === "killer");
@@ -1312,6 +1365,7 @@ export function createAI(DBD, env = {}) {
       if (fs.length) {
         let lst = perks.filter((p) => p.role === role && fs.every((f) => (p.tags[f] || 0) >= (f.includes(":") ? 1 : 2)));
         if (c.noHex) lst = lst.filter((p) => !p.hex);
+        if (c.exF) lst = lst.filter((p) => !c.exF.some((f) => exHit(p, f)));
         lst.sort((a, b) => fs.reduce((t, f) => t + (b.tags[f] || 0) - (a.tags[f] || 0), 0) * 2 + (b.tier - a.tier) * 1.5);
         const title = listPt(fs.map((f) => fname(role, f)));
         if (!lst.length) return out(`<p>Nenhuma perk de ${role === "K" ? "killer" : "survivor"} junta ${esc(title)} numa perk só. Peça uma build com essas funções que eu combino perks diferentes para cobrir tudo.</p>`);
@@ -1351,23 +1405,24 @@ export function createAI(DBD, env = {}) {
 
     // ── glossário e mecânicas: "o que é X" ──
     const isWhat = /\b(o que (?:e|faz|significa|sao|quer dizer)|faz o que|que e|significa|explica\w*|como funciona\w*|para que serve|pra que serve|serve pra\w*|what is|whats|definicao|detalh\w*)\b/.test(q);
-    const gl = GLOSSARY.find((g) => g.k.some((k) => q.includes(" " + fold(k) + " ")));
+    const gl = GLOSSARY.map((g) => ({ g, n: Math.max(0, ...g.k.filter((k) => q.includes(" " + fold(k) + " ")).map((k) => k.length)) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).map((x) => x.g)[0];
     const followEarly = (ctx.moreFuncs && /^ (mais|mais opcoes|mais perks|mostra mais|outras|e mais|continua|proxima|proximas|mais umas?) $/.test(q)) || last && last.type === "build" && /^ (e|agora|mas|so que|porem|sem|com|outra|tira\w*|troca\w*) /.test(q);
     if (gl && !followEarly && !(buildWordsEarly && !isWhat) && (isWhat || (words.length <= 3 && !perkEnts.length && !killerEnt)) && !perkEnts.length) {
       return out(`<p><b>${esc(gl.t)}</b></p><p>${esc(gl.d)}</p>`);
     }
 
     // ── pedido de build (direto ou continuação) ──
-    const buildWords = /\b(build|builds|loadout|setup|combo|perks?|monta\w*|sugere|sugira|sugest\w*|recomend\w*|melhor(?:es)?|indica\w*|kit|conjunto)\b/.test(q);
-    const followWords = /^ (e|agora|mas|so que|porem|troca\w*|tira\w*|sem|com|outra|outro|mais|menos|muda\w*|substitu\w*|coloca\w*|bota\w*|poe|e se|e pra|e para|e de|versao) /.test(q) || /\b(outra (?:opcao|build|versao)|mais uma|alternativa|de novo|outra)\b/.test(q);
-    const asksBuild = !(isWhat && (perkEnts.length || killerEnt || other.length)) && ((buildWords && (Object.keys(want).length || role0 || killerEnt || c.solo || c.meta || c.fun || c.beginner || perkEnts.length)) || (Object.keys(want).length && words.length <= 9 && !isWhat && !perkEnts.length));
+    const buildWords = /\b(build|builds|loadout|setup|combo|perks?|monta\w*|monte|montar|sugere|sugira|sugest\w*|recomend\w*|melhor(?:es)?|indica\w*|kit|conjunto)\b/.test(q);
+    const followWords = /^ (e|agora|mas|so que|porem|troca\w*|tira\w*|sem|com|outra|outro|mais|menos|muda\w*|substitu\w*|coloca\w*|bota\w*|poe|e se|e pra|e para|e de|versao|nao tenho|nao gosto|uma|faz|deixa) /.test(q) || /\b(outra (?:opcao|build|versao)|mais uma|alternativa|de novo|outra|nao tenho|nao tiver|mais barat\w*|mais agressiv\w*|mais furtiv\w*|mais defensiv\w*|pra iniciante|para iniciante)\b/.test(q);
+    const asksBuild = !(killerEnt && /\b(add ?-?ons?|addons?|complementos?)\b/.test(q) && !/\bbuild\b/.test(q)) && !(isWhat && (perkEnts.length || killerEnt || other.length)) && ((buildWords && (Object.keys(want).length || role0 || killerEnt || c.solo || c.meta || c.fun || c.beginner || c.owned || c.cheap || (c.exF && c.exF.length) || perkEnts.length)) || (Object.keys(want).length && words.length <= 9 && !isWhat && !perkEnts.length));
     if ((followWords && last && last.type === "build") || asksBuild || (last && last.type === "build" && (c.noHex || c.noExh || c.noBoon) && words.length <= 6)) {
       let req, tmpEx = [];
       const isFollow = followWords && last && last.type === "build" && !(buildWords && role0 && Object.keys(want).length);
       if (isFollow) {
         req = JSON.parse(JSON.stringify(last.req));
         req.c = { ...req.c };
-        for (const [k, v] of Object.entries(c)) if (v) req.c[k] = true;
+        for (const [k, v] of Object.entries(c)) if (v && k !== "exF") req.c[k] = true;
+        if (c.exF) req.c.exF = [...new Set([...(req.c.exF || []), ...c.exF])];
         if (/\bcom hex\b|pode hex|libera hex/.test(q)) req.c.noHex = false;
         if (/\bcom exaust/.test(q)) req.c.noExh = false;
         if (role0 && role0 !== req.role) {
@@ -1400,8 +1455,21 @@ export function createAI(DBD, env = {}) {
             if (/\b(sem|tira\w*|remove\w*|nao quero)\s*(?:a|o)?\s*$/.test(before)) { req.exclude.push(e.ref.name); req.pinned = req.pinned.filter((n) => n !== e.ref.name); }
             else { req.include.push(e.ref.name); req.pinned.push(e.ref.name); }
           }
-          const tira = q.match(/\b(?:tira\w*|remove\w*|sem) (?:a )?(primeira|segunda|terceira|quarta|ultima)\b/);
-          if (tira) { const ord = { primeira: 0, segunda: 1, terceira: 2, quarta: 3, ultima: 3 }; req.exclude.push(last.perks[ord[tira[1]]]); for (const n of last.perks) if (!req.exclude.includes(n) && !req.include.includes(n) && req.include.length < 3) req.include.push(n); }
+          const tira = q.match(/\b(?:tira\w*|remove\w*|sem|troca\w*|muda\w*|substitu\w*|nao tenho|nao tiver|nao gosto d[ao]|nao uso) (?:a |o |da |do )?(primeira|segunda|terceira|quarta|ultima|1a|2a|3a|4a|1|2|3|4)\b/);
+          if (tira) {
+            const ord = { primeira: 0, segunda: 1, terceira: 2, quarta: 3, ultima: 3, "1a": 0, "2a": 1, "3a": 2, "4a": 3, "1": 0, "2": 1, "3": 2, "4": 3 };
+            const outN = last.perks[ord[tira[1]]];
+            req.exclude.push(outN); req.include = req.include.filter((n) => n !== outN); req.pinned = req.pinned.filter((n) => n !== outN);
+            for (const n of last.perks) if (n !== outN && !req.exclude.includes(n) && !req.include.includes(n) && req.include.length < 3) req.include.push(n);
+            if (/nao tenho|nao tiver/.test(q)) req.notOwned = [...new Set([...(req.notOwned || []), outN])];
+          }
+          // "não tenho a X": sai da build e não volta nas próximas
+          for (const e of ents.filter((x) => x.kind === "perk")) { const before = q.slice(Math.max(0, e.at - 14), e.at); if (/\b(nao tenho|nao tiver)\s*(?:a|o)?\s*$/.test(before)) { req.notOwned = [...new Set([...(req.notOwned || []), e.ref.name])]; req.include = req.include.filter((n) => n !== e.ref.name); req.pinned = req.pinned.filter((n) => n !== e.ref.name); if (!req.exclude.includes(e.ref.name)) req.exclude.push(e.ref.name); for (const n of last.perks) if (n !== e.ref.name && !req.include.includes(n) && req.include.length < 3) req.include.push(n); } }
+          // estilo: mexe nas funções mantendo o resto do pedido
+          const styleW = /mais agressiv/.test(q) ? (req.role === "K" ? { chase: 3, exposed: 2, snowball: 1 } : { chase: 3, altruism: 2 }) : /mais furtiv/.test(q) ? { stealth: 3, info: 1 } : /mais defensiv/.test(q) ? (req.role === "K" ? { slow: 3, block: 2 } : { second: 3, antitunnel: 2 }) : null;
+          if (styleW) { req.want = { ...styleW, ...Object.fromEntries(Object.entries(req.want).map(([k, v]) => [k, Math.min(v, 2)])) }; req.order = [...Object.keys(styleW), ...(req.order || []).filter((f) => !(f in styleW))]; req.include = []; req.pinned = []; }
+          if (/mais barat|barat[ao]s?\b/.test(q)) { req.c.cheap = true; req.include = []; req.pinned = []; }
+          if (/iniciante|novato|facil/.test(q)) { req.c.beginner = true; req.include = []; req.pinned = []; }
         }
         if (/\b(outra|outro|alternativa|mais uma|de novo|diferente|versao)\b/.test(q) && !tm && !req.include.length) {
           // outra opção: obriga trocar pelo menos duas perks da build anterior (as de menor peso)
@@ -1413,7 +1481,8 @@ export function createAI(DBD, env = {}) {
         if (/\bmais forte|mais meta|competitiv/.test(q)) { req.c.meta = true; req.c.fun = false; }
         if (/\bmais divertid|meme|off ?meta/.test(q)) { req.c.fun = true; req.c.meta = false; }
       } else {
-        let role = role0 || (killerEnt ? "K" : null) || guessRoleFromFuncs(order) || (perkEnts[0] && perkEnts[0].role) || (last && last.req && last.req.role) || null;
+        const prefs = ctx.prefs || {};
+        let role = role0 || (killerEnt ? "K" : null) || guessRoleFromFuncs(order) || (perkEnts[0] && perkEnts[0].role) || (last && last.req && last.req.role) || prefs.side || (c.exF && guessRoleFromFuncs(c.exF)) || null;
         if (!role) return out(`<p>Você quer a build para <b>killer</b> ou para <b>survivor</b>?</p><div class="ai-acts"><button class="ai-btn" data-ai-say="${esc(raw + " para killer")}">Killer</button><button class="ai-btn" data-ai-say="${esc(raw + " para survivor")}">Survivor</button></div>`, { pending: raw });
         if (!role0) ({ want, order } = detectFuncs(qf, role));
         const include = [], exclude = [];
@@ -1421,18 +1490,21 @@ export function createAI(DBD, env = {}) {
           const before = q.slice(Math.max(0, e.at - 12), e.at);
           if (/\b(sem|nao quero|exceto|menos)\s*(?:a|o)?\s*$/.test(before)) exclude.push(e.ref.name); else include.push(e.ref.name);
         }
-        req = { role, want, order, c, killer: role === "K" && killerEnt ? killerEnt.ref.name : null, include, exclude, pinned: include.slice(), seed: raw };
+        for (const n of prefs.never || []) if (!include.includes(n)) exclude.push(n);
+        if (!Object.keys(want).length && prefs.style && STYLE_WANT[prefs.style]) { const w = STYLE_WANT[prefs.style][role]; if (w) { want = { ...w }; order = Object.keys(w); } }
+        req = { role, want, order, c, killer: role === "K" && killerEnt ? killerEnt.ref.name : (role === "K" && prefs.main ? prefs.main : null), include, exclude, pinned: include.slice(), seed: raw };
       }
-      req.exclude = [...new Set(req.exclude)].filter((n) => !req.include.includes(n));
+      req.exclude = [...new Set([...req.exclude, ...(req.notOwned || []), ...(ctx.notOwned || [])])].filter((n) => !req.include.includes(n));
       req.include = [...new Set(req.include)].slice(0, 4);
       const P = makeParams({ ...req, exclude: req.exclude.concat(tmpEx), killer: req.killer ? killerBy.get(fold(req.killer)) : null });
       P.shownExclude = new Set(req.exclude);
       const r = optimize(P);
       if (r.set.length < 4) return out(`<p>Com essas restrições não sobram perks suficientes para uma build de 4. Tire alguma restrição (por exemplo "com hex" ou "pode exaustão").</p>`);
       const changed = isFollow && last.req.role === req.role ? last.perks.filter((n) => !r.set.some((p) => p.name === n)) : [];
-      const intro = describeRequest(P) + (changed.length ? ` <span class="ai-mut">(saiu: ${esc(changed.map((n) => dn((perkBy.get(fold(n)) || { e: { name: n } }).e)).join(", "))})</span>` : "");
+      const added = isFollow && last.req.role === req.role ? r.set.filter((p) => !last.perks.includes(p.name)) : [];
+      const intro = describeRequest(P) + (changed.length ? ` <span class="ai-mut">(saiu: ${esc(changed.map((n) => dn((perkBy.get(fold(n)) || { e: { name: n } }).e)).join(", "))}${added.length ? "; entrou: " + esc(added.map((p) => dn(p.e)).join(", ")) : ""})</span>` : "");
       const html = renderBuild(r, P, intro);
-      return out(html, { last: { type: "build", req, perks: r.set.map((p) => p.name), loadout: loNames(r.loadout) }, lastBuild: { role: P.role, killer: P.killer ? P.killer.name : null, perks: r.set.map((p) => p.name), item: null } });
+      return out(html, { notOwned: [...new Set([...(ctx.notOwned || []), ...(req.notOwned || [])])], last: { type: "build", req, perks: r.set.map((p) => p.name), loadout: loNames(r.loadout) }, lastBuild: { role: P.role, killer: P.killer ? P.killer.name : null, perks: r.set.map((p) => p.name), item: null } });
     }
 
     // ── perguntas sobre um killer ──
@@ -1484,15 +1556,19 @@ export function createAI(DBD, env = {}) {
     }
     if (gl && !(hits.length && hits[0].s > 4 && /^(tip|bp|number)/.test(hits[0].d.kind))) return out(`<p><b>${esc(gl.t)}</b></p><p>${esc(gl.d)}</p>`);
     if (hits.length && hits[0].s > 2.2) {
-      const h = hits.filter((x) => x.s >= hits[0].s * 0.6).map(({ d }) => `<p><b>${esc(d.title)}</b></p><p>${esc(d.body.replace(/\s(?:survivor|killer)\s[^]*$/, ""))}</p>`).join("");
+      const h = hits.filter((x) => x.s >= hits[0].s * 0.6).map(({ d }) => `<p><b>${esc(d.title)}</b></p><p>${esc(d.body)}</p>`).join("");
       return out(h);
     }
     // ── sem entender: explica o que entendeu e sugere ──
     const got = [];
     if (role0) got.push(role0 === "K" ? "killer" : "survivor");
     if (order.length) got.push(order.map((f) => fname(role0 || "K", f)).join(", "));
-    return out(`<p>Não consegui entender essa pergunta${got.length ? ` (entendi: ${esc(got.join("; "))})` : ""}. Tente de outro jeito, por exemplo:</p><ul><li>"build anti gen para killer"</li><li>"build de survivor para cura e aura"</li><li>"o que faz Lithe?"</li><li>"como jogar contra a Nurse"</li><li>"quais perks bloqueiam gerador?"</li><li>"o que é Hemorragia?"</li></ul>`);
+    return out(`<span hidden data-ai-fallback></span><p>Não consegui entender essa pergunta${got.length ? ` (entendi: ${esc(got.join("; "))})` : ""}. Tente de outro jeito, por exemplo:</p><ul><li>"build anti gen para killer"</li><li>"build de survivor para cura e aura"</li><li>"o que faz Lithe?"</li><li>"como jogar contra a Nurse"</li><li>"quais perks bloqueiam gerador?"</li><li>"o que é Hemorragia?"</li></ul>`);
   }
 
-  return { answer, greet, perks, optimize, makeParams, findEntities, visionCard, visionChip, explainSet };
+  const api = { answer, greet, perks, optimize, makeParams, findEntities, visionCard, visionChip, explainSet };
+  const core = { DBD, G, env, fold, norm, esc, strip, perks, perkBy, killerList, killerBy, names, mapsFlat, findEntities, detectRole, detectFuncs, parseConstraints, negFuncs, exHit,
+    makeParams, optimize, buildValue, perkScore, renderBuild, loNames, describeRequest, perkInfo, killerInfo, kstats, perkExplain, officialSentences, askAspects, counterOfPerk,
+    chip, kchip, ownerTag, ownerName, deOwner, tileOf, odesc, dn, kdn, fname, validFor, listPt, firstSentences, scoreGear, pickOffering, isEvent, etext, TIER_PT, FACETS, FUNCS, KPROF, KPOWER, GLOSSARY, RAR_PT, mapInfo, itemInfo, addonInfo, search, syn };
+  return env.noExt ? api : extendAI(api, core);
 }

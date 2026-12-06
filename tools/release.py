@@ -89,6 +89,13 @@ def main():
     if scan(notes.encode("utf-8"), ws):
         sys.exit("as notas da versão têm dado pessoal")
 
+    # a bateria da IA roda antes de tudo: se alguma resposta esperada quebrou, a release para
+    if "--sem-bateria" not in a:
+        bat = subprocess.run(["node", str(ROOT / "tools" / "ai-battery" / "battery.mjs")], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        print(bat.stdout[-3000:])
+        if bat.returncode != 0:
+            sys.exit("a bateria da IA falhou: corrija antes de lançar (ou use --sem-bateria, sabendo do risco)")
+
     set_version(ver)
     build = Path(env_file["BUILD_DIR"])
     home = str(Path.home())

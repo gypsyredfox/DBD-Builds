@@ -24,3 +24,6 @@ __pycache__/
 /ui/js/chars.js
 /ui/js/mapinfo.js
 /ui/js/outlines.js
+
+# relatórios internos de análise (não vão para o GitHub)
+/docs/IA-melhorias-*.md

@@ -948,3 +948,27 @@ label.set-row:hover { background: rgba(255, 255, 255, .04); }
 .ai-att-x { flex: none; width: 26px; height: 26px; border-radius: 50%; font-size: 16px; color: var(--ink-2); background: var(--slab-4); }
 .ai-att-x:hover { color: var(--ink); }
 .ai-off { margin-top: 6px; } .ai-off summary { cursor: pointer; font-size: 12px; color: var(--ink-3, #9aa0aa); }
+
+/* IA 1.7.0: o que entendi, fontes, sugestões, ferramentas de cada resposta, opções */
+.ai-und { margin: 0 0 8px; padding: 6px 10px; border-radius: var(--r-sm); font-size: 12.5px; color: var(--ink-2); background: var(--slab-4); box-shadow: inset 0 0 0 1px var(--seam-2); cursor: pointer; }
+.ai-und:hover { box-shadow: inset 0 0 0 1px var(--oxide-line); }
+.ai-und-fix { margin-left: 6px; color: var(--oxide); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.ai-src { margin-top: 10px !important; font-size: 11.5px; color: var(--ink-3); }
+.ai-sugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ai-sugg .ai-btn { height: 26px; padding: 0 10px; font-size: 12px; font-weight: 500; color: var(--ink); background: var(--slab-4); box-shadow: inset 0 0 0 1px var(--seam-2); }
+.ai-sugg .ai-btn:hover { box-shadow: inset 0 0 0 1px var(--oxide-line); filter: none; }
+.ai-tools { display: flex; align-items: center; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--seam-2); }
+.ai-tools .sp { flex: 1; }
+.ai-tools button { height: 24px; padding: 0 9px; border-radius: var(--r-sm); font-size: 11.5px; color: var(--ink-3); background: transparent; }
+.ai-tools button:hover { color: var(--ink); background: var(--slab-4); }
+.ai-tools button.on { color: var(--oxide-ink); background: var(--oxide); }
+.ai-tools button.on.bad { color: #1a0d05; background: #e8734a; }
+.ai-uedit { display: inline-block; margin-left: 8px; padding: 0 6px; font-size: 11px; color: var(--ink-3); background: transparent; text-decoration: underline; }
+.ai-uedit:hover { color: var(--ink); }
+.ai-part { border-top: 1px solid var(--seam-2); padding-top: 10px; }
+.ai-llm { margin-top: 10px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--slab-4); }
+.ai-att img + img { margin-left: 4px; }
+.ai-opt { display: block; margin: 0 0 14px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--slab-4); box-shadow: inset 0 0 0 1px var(--seam-2); }
+.ai-opt > span { display: block; margin-top: 4px; font-size: 12.5px; color: var(--ink-3); line-height: 1.45; }
+.ai-opt input[type=checkbox] { margin-right: 6px; vertical-align: -2px; }
+.ai-opt .ai-acts label { font-size: 12.5px; color: var(--ink-2); }

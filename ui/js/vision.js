@@ -14,6 +14,7 @@
 const N = 48, NC = (globalThis.__VFLAGS || {}).nc ? globalThis.__VFLAGS.nc : 16;
 const VF = () => globalThis.__VFLAGS || {}; // só para testes
 const BANDS = [["roxo", 115, 162], ["verde", 36, 85], ["amarelo", 20, 36], ["iridescente", 85, 105], ["vermelho", 162, 181], ["vermelho", 0, 4], ["marrom", 4, 20]];
+const isBand = (src) => src !== "inteira" && src !== "claro" && src !== "fraco";
 
 function shapeMask(n, shape) {
   const idx = [], c = (n - 1) / 2;
@@ -242,13 +243,49 @@ function findCandidates(P) {
     const m = fillHoles(morph(Wt, w, h, r, true), w, h);
     for (const c of components(m, w, h)) if (c.area > c.w * c.h * 0.25) keep({ ...c, x: c.x + r, y: c.y + r, w: c.w - 2 * r, h: c.h - 2 * r, area: c.area }, "claro");
   }
+  // perks do HUD em recarga ficam cinza e escuras: o desenho continua mais claro que o fundo, só que apagado
+  {
+    const Wd = new Uint8Array(n);
+    for (let i = 0, j = 0; i < n; i++, j += 4) { const r0 = data[j], g0 = data[j + 1], b0 = data[j + 2], mx = Math.max(r0, g0, b0), mn = Math.min(r0, g0, b0); Wd[i] = mn > 62 && mx < 200 && mx - mn < 55 ? 1 : 0; }
+    const r = Math.max(2, Math.round(Math.min(w, h) * 0.01));
+    const m = fillHoles(morph(Wd, w, h, r, true), w, h);
+    for (const c of components(m, w, h)) if (c.area > c.w * c.h * 0.3) keep({ ...c, x: c.x + r, y: c.y + r, w: c.w - 2 * r, h: c.h - 2 * r, area: c.area }, "fraco");
+  }
   const big = (p, q) => q.w * q.h - p.w * p.h;
   const band = cands.filter((c) => c.src !== "claro" && !c.dt && !c.closed).sort(big).slice(0, 40);
   const closed = cands.filter((c) => c.closed).sort(big).slice(0, 16);
   const dt = cands.filter((c) => c.dt).sort(big).slice(0, 16);
   const claro = cands.filter((c) => c.src === "claro").sort(big).slice(0, 16);
-  return [...band, ...closed, ...dt, ...claro];
+  const fraco = cands.filter((c) => c.src === "fraco").sort(big).slice(0, 12);
+  return [...band, ...closed, ...dt, ...claro, ...fraco];
 }
+
+// conta traços verticais claros e curtos perto do canto superior esquerdo do losango (marca de nível I, II ou III)
+function readPips(P, box) {
+  const { data, w, h } = P, k = P.k;
+  const [x0, y0, x1, y1] = box, s = x1 - x0;
+  const rx0 = Math.round(x0 + s * 0.1), rx1 = Math.round(x0 + s * 0.42), ry0 = Math.round(y0 + s * 0.08), ry1 = Math.round(y0 + s * 0.4);
+  if (rx1 - rx0 < 6 || ry1 - ry0 < 6) return 0;
+  const col = [];
+  for (let x = rx0; x < rx1; x++) {
+    let run = 0, best = 0;
+    for (let y = ry0; y < ry1; y++) {
+      if (x < 0 || y < 0 || x >= w || y >= h) { run = 0; continue; }
+      const j = (y * w + x) * 4, mn = Math.min(data[j], data[j + 1], data[j + 2]);
+      if (mn > 175) { run++; if (run > best) best = run; } else run = 0;
+    }
+    col.push(best >= (ry1 - ry0) * 0.28 && best <= (ry1 - ry0) * 0.8);
+  }
+  let groups = 0;
+  for (let i = 0; i < col.length; i++) if (col[i] && !col[i - 1]) groups++;
+  return groups >= 1 && groups <= 3 ? groups : 0;
+}
+
+/* ── exemplos ensinados pelo usuário ("não, essa é a X"): ficam neste computador e entram no índice ── */
+const LDB = "dbdb-vision-learn";
+function ldb() { return new Promise((res, rej) => { const r = indexedDB.open(LDB, 1); r.onupgradeneeded = () => r.result.createObjectStore("ex", { autoIncrement: true }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function learnedAll() { try { const db = await ldb(); return await new Promise((res) => { const t = db.transaction("ex").objectStore("ex").getAll(); t.onsuccess = () => res(t.result || []); t.onerror = () => res([]); }); } catch { return []; } }
+async function learnedPut(v) { try { const db = await ldb(); await new Promise((res) => { const t = db.transaction("ex", "readwrite"); t.objectStore("ex").add(v); t.oncomplete = res; t.onerror = res; }); } catch { /* sem armazenamento: vale só nesta sessão */ } }
 
 export function createVision({ sets, IMG = (p) => p }) {
   let index = null, building = null;
@@ -269,7 +306,7 @@ export function createVision({ sets, IMG = (p) => p }) {
           if (groups[g].refs.length !== cached[g].names.length) { groups[g].refs = []; break; }
           groups[g].C = new Float32Array(cached[g].C); groups[g].F = new Float32Array(cached[g].F); groups[g].A = new Float32Array(cached[g].A);
         }
-        if (groups.d.refs.length + groups.s.refs.length === all.length) return (index = groups);
+        if (groups.d.refs.length + groups.s.refs.length === all.length) return (index = groups); // os ensinados entram depois
       }
       const acc = { d: { refs: [], C: [], F: [], A: [] }, s: { refs: [], C: [], F: [], A: [] } };
       let done = 0;
@@ -298,7 +335,38 @@ export function createVision({ sets, IMG = (p) => p }) {
       idbPut(key, save);
       return (index = groups);
     })();
+    building = building.then(async (g) => { await addLearned(g); return g; });
     try { return await building; } finally { building = null; }
+  }
+
+  const findEnt = (kind, name) => { for (const st of sets()) if (st.kind === kind) return st.list.find((e) => e && e.name === name) || null; return null; };
+  function appendRef(g, ref, C, F, A) {
+    const cat = (M, f) => { const o = new Float32Array(M.length + f.length); o.set(M); o.set(f, M.length); return o; };
+    g.refs.push(ref); g.C = cat(g.C, C); g.F = cat(g.F, F); g.A = cat(g.A, A);
+  }
+  async function addLearned(groups) {
+    for (const x of await learnedAll()) {
+      const e = findEnt(x.kind, x.name); if (!e) continue;
+      appendRef(groups[x.shape], { kind: x.kind, e, shape: x.shape, learned: true }, new Float32Array(x.C), new Float32Array(x.F), new Float32Array(x.A));
+    }
+  }
+  // ensina: a região box (coordenadas da imagem original) é o ícone kind/name
+  async function learn(im, box, kind, name) {
+    const idx = await ensureIndex();
+    const e = findEnt(kind, name); if (!e) return false;
+    const shape = kind === "perks" ? "d" : "s";
+    const P = pixels(im, 2400), k = P.k;
+    const G = integral(whiteMap(P.data, P.w, P.h), P.w, P.h);
+    let [x0, y0, x1, y1] = box.map((v) => v * k);
+    if (shape === "d") { const c0 = (x0 + x1) / 2, c1 = (y0 + y1) / 2, r = (x1 - x0) / 2 * 1.2; [x0, y0, x1, y1] = [c0 - r, c1 - r, c0 + r, c1 + r]; }
+    const sd = Math.max(x1 - x0, y1 - y0);
+    const C = feat(sample(G, x0, y0, sd, NC), MASK[shape][NC]), F = feat(sample(G, x0, y0, sd, N), MASK[shape][N]);
+    const raw = sample(G, x0, y0, sd, N), mk = MASK[shape][N];
+    let mx = 0; for (const i of mk) if (raw[i] > mx) mx = raw[i];
+    const A = Float32Array.from(mk, (i) => (raw[i] > mx * 0.55 ? 1 : 0));
+    appendRef(idx[shape], { kind, e, shape, learned: true }, C, F, A);
+    await learnedPut({ kind, name, shape, C: C.buffer, F: F.buffer, A: A.buffer, t: Date.now() });
+    return true;
   }
 
   // varre um candidato (centro cx, cy e lado s em pixels da imagem original) contra um grupo de ícones
@@ -331,10 +399,10 @@ export function createVision({ sets, IMG = (p) => p }) {
     const s = Math.max(c.w, c.h), centers = [[c.x + c.w / 2, c.y + c.h / 2]];
     if (c.h < c.w * 0.85) centers.push([c.x + c.w / 2, c.y + c.h - s / 2], [c.x + c.w / 2, c.y + s / 2]);
     if (c.w < c.h * 0.85) centers.push([c.x + c.w - s / 2, c.y + c.h / 2], [c.x + s / 2, c.y + c.h / 2]);
-    const scales = c.src === "inteira" ? [0.7, 0.8, 0.9, 1, 1.1] : c.src === "claro" ? [0.9, 1, 1.1, 1.2, 1.35] : VF().s7 ? [0.9, 0.99, 1.08, 1.17, 1.26, 1.35, 1.44] : [0.92, 1.04, 1.16, 1.28, 1.42];
+    const scales = c.src === "inteira" ? [0.7, 0.8, 0.9, 1, 1.1] : c.src === "claro" || c.src === "fraco" ? [0.9, 1, 1.1, 1.2, 1.35] : VF().s7 ? [0.9, 0.99, 1.08, 1.17, 1.26, 1.35, 1.44] : [0.92, 1.04, 1.16, 1.28, 1.42];
     const res = [];
     // formato: losango (perk) tem os cantos vazios, quadrado (add-on/item/oferenda) é cheio
-    const band = c.src !== "inteira" && c.src !== "claro";
+    const band = isBand(c.src);
     const cr = VF().noCorner ? null : c.corner;
     const lowC = cr != null ? cr < 0.35 : c.fill < 0.62, highC = cr != null ? cr > 0.5 : c.fill > 0.8;
     const pD = !band ? 0 : lowC ? 0.06 : highC ? -0.04 : 0, pS = !band ? 0 : highC ? 0.04 : lowC ? -0.04 : 0;
@@ -356,7 +424,9 @@ export function createVision({ sets, IMG = (p) => p }) {
       const a = A[o + i], v = raw[mk[i]];
       if (a > 0.6) { na++; sa += v; qa += v * v; } else if (a < 0.05) { nb++; sb += v; qb += v * v; }
     }
-    if (na < 8 || nb < 8) return { con: 0, noise: 1, ver: 0 };
+    // retrato (sem transparência): não há fundo para comparar; vale só a correlação, que precisa ser mais alta
+    if (nb < 8) return { con: 1, noise: 0, ver: 2.5, opaque: true };
+    if (na < 8) return { con: 0, noise: 1, ver: 0 };
     const ma = sa / na, mb = sb / nb, va = Math.max(0, qa / na - ma * ma), vb = Math.max(0, qb / nb - mb * mb);
     const con = ma - mb, noise = Math.sqrt(vb);
     return { con, noise, ver: con / (noise + 0.5 * Math.sqrt(va) + 0.03) };
@@ -403,6 +473,7 @@ export function createVision({ sets, IMG = (p) => p }) {
       if (c.src === "inteira" || box || VF().noQuick) return true;
       const s = Math.max(c.w, c.h), v = sample(G, c.x + c.w / 2 - s * 0.45, c.y + c.h / 2 - s * 0.45, s * 0.9, 12);
       const so = Float32Array.from(v).sort(), hi = so[so.length - 8], md = so[so.length >> 1];
+      if (c.src === "fraco") return hi > 0.2 && (hi - md) / hi > 0.3;
       return hi > 0.42 && hi - md > 0.16;
     });
     if (VF().debug) globalThis.__vdbg = { cands: cands.map((c) => [Math.round(c.x), Math.round(c.y), Math.round(c.w), Math.round(c.h), c.src, +(c.fill || 0).toFixed(2), c.corner == null ? null : +c.corner.toFixed(2), c.dt ? 1 : 0]) };
@@ -416,9 +487,10 @@ export function createVision({ sets, IMG = (p) => p }) {
       for (const r of res) r.score = r.score + Math.max(-0.25, Math.min(0.05, (r.ver - 2) * 0.05));
       res.sort((a, b) => b.score - a.score);
       const top = res[0];
-      const min = box ? 0.3 : cands[i].src === "inteira" ? 0.55 : cands[i].src === "claro" ? 0.6 : 0.5;
-      if (top.score < min) continue;
-      if (!box && ((top.con ?? 1) < 0.3 || (top.ver ?? 9) < 1.9)) continue;
+      const min = box ? 0.3 : cands[i].src === "inteira" ? 0.55 : cands[i].src === "claro" ? 0.6 : cands[i].src === "fraco" ? 0.64 : 0.5;
+      if (top.score < min || (top.opaque && !box && top.score < 0.74)) continue;
+      const minCon = cands[i].src === "fraco" ? 0.12 : 0.3;
+      if (!box && ((top.con ?? 1) < minCon || (top.ver ?? 9) < 1.9)) continue;
       const [x0, y0, sd] = top.box;
       dets.push({ color: cands[i].src, ver: top.ver, con: top.con, noise: top.noise, kind: top.kind, e: top.e, score: top.score, alts: res.slice(1, 6).filter((a) => !sameEnt(a, top)), res, box: [x0, y0, x0 + sd, y0 + sd], src: cands[i].src });
     }
@@ -459,6 +531,13 @@ export function createVision({ sets, IMG = (p) => p }) {
       d.conf = d.twins.length ? (d.score >= 0.7 ? "alta" : "media") : confOf(d);
       delete d.res;
     }
+    for (const d of dets) if (d.kind === "perks" && !["amarelo", "verde", "roxo"].includes(d.color)) { const t = readPips(full, d.box); if (t) d.pips = t; }
+    // mesma perk com dois nomes (perk geral criada a partir da de um personagem que saiu da loja): fica a geral
+    for (const d of dets) {
+      if (d.kind !== "perks" || !d.e.owner) continue;
+      const gen = (d.twins || []).find((t) => t.kind === "perks" && !t.e.owner && String(t.e.en || "").trim() === String(d.e.en || "").trim());
+      if (gen) { const old = d.e; d.e = gen.e; d.twins = d.twins.filter((t) => t !== gen).concat([{ kind: "perks", e: old, score: d.score, renamed: true }]); d.renamedFrom = old; }
+    }
     // ordem de leitura: de cima para baixo, da esquerda para a direita
     const rowH = dets.length ? Math.min(...dets.map((d) => d.box[3] - d.box[1])) * 0.5 : 1;
     dets.sort((a, b) => Math.round(a.box[1] / rowH) - Math.round(b.box[1] / rowH) || a.box[0] - b.box[0]);
@@ -471,5 +550,5 @@ export function createVision({ sets, IMG = (p) => p }) {
     return { w: im.naturalWidth || im.width, h: im.naturalHeight || im.height, dets };
   }
 
-  return { ensureIndex, recognize, ready: () => !!index };
+  return { ensureIndex, recognize, learn, ready: () => !!index };
 }

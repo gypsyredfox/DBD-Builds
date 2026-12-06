@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bateria de imagens: rodando...</title>
+<style>body{font:14px system-ui;background:#141311;color:#ddd;padding:20px}.ok{color:#7c7}.bad{color:#e77}td{padding:3px 10px}</style>
+<h2>Bateria de imagens da IA do DBD Builds</h2>
+<p>Abra com o servidor na raiz do projeto (configuração "dbdbuilds-root" em .claude/launch.json): http://localhost:5185/tools/vision-battery/vision.html</p>
+<table id="t"><tr><th>Caso</th><th>Esperado</th><th>Achou</th><th>Acertos</th><th>Mínimo</th></tr></table>
+<p id="sum"></p>
+<script type="module">
+// imagens montadas com os ícones do programa, em 3 situações: loadout (fundo de raridade), HUD escurecido (recarga) e ícone sem fundo.
+// Cada categoria tem um mínimo de acertos; uma mudança no reconhecimento que derrube abaixo do mínimo reprova.
+const UI = "/ui/";
+const DBD = (await import(UI + "js/data.js")).default;
+const { createVision } = await import(UI + "js/vision.js");
+const sets = () => [{ kind: "perks", list: DBD.perks }, { kind: "addons", list: DBD.addons }, { kind: "items", list: DBD.items }, { kind: "offerings", list: DBD.offerings }, { kind: "killers", list: DBD.killers }];
+const V = createVision({ sets, IMG: (p) => UI + p });
+const load = (s) => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => j(new Error(s)); i.src = s; });
+async function mk(files, alpha, bg) {
+  const cv = document.createElement("canvas"); cv.width = 200 * files.length + 40; cv.height = 260;
+  const c = cv.getContext("2d"); c.fillStyle = "#121216"; c.fillRect(0, 0, cv.width, cv.height);
+  for (let i = 0; i < files.length; i++) {
+    const im = await load(UI + "img/perks/" + files[i] + ".webp");
+    if (bg) { c.save(); c.translate(115 + i * 200, 135); c.rotate(Math.PI / 4); c.fillStyle = bg; c.fillRect(-60, -60, 120, 120); c.restore(); }
+    c.globalAlpha = alpha; c.drawImage(im, 40 + i * 200, 60, 150, 150); c.globalAlpha = 1;
+  }
+  return load(cv.toDataURL());
+}
+const CASES = [
+  ["loadout roxo", ["dead-hard", "adrenaline", "hope", "resilience"], ["Dead Hard", "Adrenaline", "Hope", "Resilience"], 1, "#5b2a86", 4],
+  ["loadout verde", ["windows-of-opportunity", "unbreakable", "decisive-strike", "off-the-record"], ["Windows of Opportunity", "Unbreakable", "Decisive Strike", "Off the Record"], 1, "#2d6b2a", 4],
+  ["HUD escurecido", ["barbecue-chilli", "pop-goes-the-weasel", "corrupt-intervention", "lethal-pursuer"], ["Barbecue & Chili", "Pop Goes the Weasel", "Corrupt Intervention", "Lethal Pursuer"], 0.45, null, 2],
+  ["sem fundo", ["lithe", "sprint-burst", "borrowed-time", "kindred"], ["Lithe", "Sprint Burst", "Borrowed Time", "Kindred"], 1, null, 1],
+];
+let fail = 0;
+for (const [name, files, want, alpha, bg, min] of CASES) {
+  const r = await V.recognize(await mk(files, alpha, bg));
+  const got = r.dets.filter((d) => d.conf !== "baixa").map((d) => d.e.name);
+  const hits = want.filter((w) => got.includes(w)).length, wrong = got.filter((g) => !want.includes(g)).length;
+  const ok = hits >= min && wrong === 0;
+  if (!ok) fail++;
+  document.getElementById("t").insertAdjacentHTML("beforeend", `<tr class="${ok ? "ok" : "bad"}"><td>${name}</td><td>${want.join(", ")}</td><td>${got.join(", ") || "-"}</td><td>${hits}${wrong ? ` (+${wrong} errado)` : ""}</td><td>${min}</td></tr>`);
+}
+document.getElementById("sum").textContent = fail ? `${fail} caso(s) abaixo do mínimo` : "Todos os casos no mínimo ou acima.";
+document.title = fail ? "Bateria de imagens: FALHOU" : "Bateria de imagens: OK";
+window.__result = { fail };
+</script>

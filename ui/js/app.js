@@ -13,6 +13,7 @@ import WCHARS from "./chars.js";
 import MAPINFO from "./mapinfo.js";
 import { I18N, tr, translateDom, watch, missing, untranslated } from "./i18n.js";
 import { createAI } from "./ai.js";
+import { createVision } from "./vision.js";
 import { noFlavor } from "./extras.js";
 import { realEffect, warningsOf, TAGS, tagsOf, encodeBuild, decodeBuild, checkUpdate, mergeExtra, itemResource, pendingTranslations, parseTranslations, quickCheck } from "./extras.js";
 
@@ -2903,9 +2904,29 @@ function aiPanel() {
   el.id = "aipanel"; el.className = "ai-panel"; el.setAttribute("aria-label", "IA do DBD Builds");
   el.innerHTML = `<header class="ai-head"><span><span class="ai-title">IA do DBD Builds</span><br><span class="ai-sub">própria do programa, funciona sem internet</span></span><span class="sp"></span>${helpBtn("ai")}<button class="ai-reset" data-ai-reset>Resetar</button><button class="ai-x" data-ai-close aria-label="Fechar">×</button></header>
     <div class="ai-log" id="ailog" aria-live="polite"></div>
-    <form class="ai-form" id="aiform"><textarea id="aiin" rows="2" placeholder="Pergunte: melhor build anti gen para killer, como jogar contra a Nurse, o que faz Lithe..." spellcheck="false"></textarea><button class="ai-send" type="submit">Enviar</button></form>`;
+    <form class="ai-form" id="aiform"><div class="ai-att" id="aiatt" hidden></div><button class="ai-pic" type="button" data-ai-pic title="Enviar imagem: print do jogo, loadout, placar ou um ícone. Também dá para colar (Ctrl+V) ou arrastar a imagem aqui." aria-label="Enviar imagem">${IMGICON}</button><input type="file" id="aifile" accept="image/*" hidden><textarea id="aiin" rows="2" placeholder="Pergunte ou cole um print (Ctrl+V): melhor build anti gen, o que faz Lithe, que perks são essas..." spellcheck="false"></textarea><button class="ai-send" type="submit">Enviar</button></form>`;
   document.body.appendChild(el);
   el.addEventListener("submit", (e) => { e.preventDefault(); aiSend(); });
+  // imagem: botão, colar e arrastar
+  const fileIn = el.querySelector("#aifile");
+  fileIn.addEventListener("change", () => { const f = fileIn.files && fileIn.files[0]; fileIn.value = ""; if (f) aiAttach(f); });
+  el.addEventListener("paste", (e) => {
+    const it = [...((e.clipboardData && e.clipboardData.items) || [])].find((x) => x.kind === "file" && /^image\//.test(x.type));
+    if (!it) return;
+    e.preventDefault();
+    const f = it.getAsFile();
+    if (f) aiAttach(f);
+  });
+  el.addEventListener("dragover", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); el.classList.add("ai-dropping"); } });
+  el.addEventListener("dragleave", (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove("ai-dropping"); });
+  el.addEventListener("drop", (e) => {
+    el.classList.remove("ai-dropping");
+    const f = [...((e.dataTransfer && e.dataTransfer.files) || [])].find((x) => /^image\//.test(x.type));
+    if (!f) return;
+    e.preventDefault(); e.stopPropagation();
+    aiAttach(f);
+  });
+  el.addEventListener("mousedown", aiRegionStart);
   el.querySelector("#aiin").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); aiSend(); }
     if (e.key === "Escape") { e.stopPropagation(); closeAI(); }
@@ -2915,6 +2936,8 @@ function aiPanel() {
     const t = e.target;
     if (t.closest("[data-ai-close]")) return closeAI();
     if (t.closest("[data-ai-reset]")) return aiReset();
+    if (t.closest("[data-ai-pic]")) return el.querySelector("#aifile").click();
+    if (t.closest("[data-ai-unatt]")) return aiAttachClear();
     const help = t.closest("[data-help]");
     if (help) return; // o "?" é tratado pelo clique global
     const say = t.closest("[data-ai-say]");
@@ -2934,7 +2957,7 @@ function aiRenderLog() {
   if (!log) return;
   const hh = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
   const body = st.msgs.length ? st.msgs.map((m, i) => m.who === "u"
-    ? `<div class="ai-msg u">${esc(m.text)}<span class="ai-time">${hh(m.t)}</span></div>`
+    ? `<div class="ai-msg u">${m.img ? `<img class="ai-uimg" src="${esc(m.img)}" alt="Imagem enviada">` : ""}${esc(m.text)}<span class="ai-time">${hh(m.t)}</span></div>`
     : `<div class="ai-msg a" data-mi="${i}">${noFlavor(m.html).replace(/data-ai-make="1"/g, `data-ai-make="${i}"`)}<span class="ai-time">${hh(m.t)}</span></div>`).join("")
     : `<div class="ai-msg a">${aiEngine().greet()}</div>`;
   log.innerHTML = body;
@@ -2952,6 +2975,12 @@ function toggleAI() { aiIsOpen() ? closeAI() : openAI(); }
 async function aiSend(text) {
   const inp = document.getElementById("aiin");
   const q = String(text ?? (inp ? inp.value : "")).trim();
+  if (text === undefined && AI_ATT) {
+    const att = AI_ATT;
+    if (inp) inp.value = "";
+    aiAttachClear();
+    return aiImage(att, q);
+  }
   if (!q) return;
   if (inp && text === undefined) inp.value = "";
   const st = aiState();
@@ -2998,4 +3027,193 @@ async function aiMakeProfile(i) {
   ui.draft = null;
   await openProfile(p.id);
   toast("Perfil criado com a build da IA.");
+}
+
+/* ───────────── IA: reconhecimento por imagem (vision.js) ─────────────
+   O usuário cola, arrasta ou escolhe uma imagem; vision.js acha cada ícone (perk, add-on, item, oferenda, killer)
+   e a IA responde com o ícone oficial e a descrição oficial de cada um. A imagem original só fica na memória desta
+   sessão (para marcar uma região à mão); na conversa salva vai uma miniatura. */
+let VISION = null;
+const VIMGS = new Map();
+function visionEngine() {
+  if (!VISION) VISION = createVision({ IMG, sets: () => [{ kind: "perks", list: DBD.perks }, { kind: "addons", list: DBD.addons }, { kind: "items", list: DBD.items }, { kind: "offerings", list: DBD.offerings }, { kind: "killers", list: DBD.killers }] });
+  return VISION;
+}
+function blobImage(b) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(b), im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("não consegui abrir essa imagem")); };
+    im.src = u;
+  });
+}
+function thumbOf(im, max = 560, crop) {
+  const [sx, sy, sw, sh] = crop || [0, 0, im.naturalWidth, im.naturalHeight];
+  const k = Math.min(1, max / Math.max(sw, sh));
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round(sw * k)); cv.height = Math.max(1, Math.round(sh * k));
+  const cx = cv.getContext("2d");
+  cx.fillStyle = "#15171c"; cx.fillRect(0, 0, cv.width, cv.height);
+  cx.imageSmoothingQuality = "high";
+  cx.drawImage(im, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+  return cv.toDataURL("image/jpeg", 0.85);
+}
+async function aiVisionRun(userMsg, waitText, run) {
+  const st = aiState();
+  if (userMsg) st.msgs.push(userMsg);
+  const wait = { who: "a", html: `<p class="ai-mut" data-ai-wait>${esc(waitText)}</p>`, t: Date.now() };
+  st.msgs.push(wait);
+  aiRenderLog();
+  const setWait = (t) => { const p = document.querySelector("[data-ai-wait]"); if (p) p.textContent = t; };
+  try { wait.html = await run(setWait); }
+  catch (e) { console.error(e); wait.html = `<p>Não consegui analisar essa imagem (${esc(e.message || e)}). Tente outra imagem ou um print maior.</p>`; }
+  wait.t = Date.now();
+  if (st.msgs.length > 400) st.msgs.splice(0, st.msgs.length - 400);
+  aiRenderLog();
+  try { await saveStore(); } catch (e) { toast("Não consegui salvar a conversa: " + e); }
+}
+const visionOpts = (setWait) => ({
+  onProgress: (d, n) => setWait(`Preparando o reconhecimento (só na primeira vez): ${d} de ${n} ícones...`),
+  onStage: () => setWait("Procurando perks, add-ons, itens, oferendas e killers na imagem..."),
+});
+let AI_ATT = null; // imagem anexada esperando o envio: { im, id }
+async function aiAttach(file) {
+  if (!/^image\//.test(file.type || "")) return toast("Esse arquivo não é uma imagem.");
+  let im;
+  try { im = await blobImage(file); } catch (e) { return toast(String(e.message || e)); }
+  const id = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  AI_ATT = { im, id };
+  const box = document.getElementById("aiatt");
+  if (box) {
+    box.hidden = false;
+    box.innerHTML = `<img src="${thumbOf(im, 200)}" alt=""><span class="ai-att-t"><b>Imagem anexada.</b> Escreva algo para orientar a IA, se quiser (ex.: "são perks de killer", "qual é a de cima?", "avalia essa build", "o que combina com isso?") e clique em Enviar.</span><button type="button" class="ai-att-x" data-ai-unatt title="Tirar a imagem" aria-label="Tirar a imagem">×</button>`;
+  }
+  if (!visionEngine().ready()) visionEngine().ensureIndex().catch(() => {}); // já vai preparando enquanto o usuário escreve
+  const inp = document.getElementById("aiin");
+  if (inp) inp.focus();
+}
+function aiAttachClear() {
+  AI_ATT = null;
+  const box = document.getElementById("aiatt");
+  if (box) { box.hidden = true; box.innerHTML = ""; }
+}
+// lê o que o usuário escreveu junto com a imagem: lado, tipo, posição e se há uma pergunta para a IA responder
+function visionHint(text) {
+  const q = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const hint = {};
+  const K = /\b(killer|killers|assassino|assassina)\b/.test(q), S = /\b(survivor|survivors|surv|sobrevivente|sobreviventes)\b/.test(q);
+  if (K !== S) hint.role = K ? "K" : "S";
+  if (/\b(so|apenas|somente|sao|e|quais?|que|qual|identifica\w*|reconhe\w*|isso|esses?|essas?)\b[^.?!]{0,24}\b(perks?|add-?ons?|addons?|itens|item|oferendas?|offerings?)\b/.test(q)) {
+    const kinds = [];
+    if (/\bperks?\b/.test(q)) kinds.push("perks");
+    if (/\badd-?ons?\b|\baddons?\b/.test(q)) kinds.push("addons");
+    if (/\bitens\b|\bitem\b/.test(q)) kinds.push("items");
+    if (/\boferendas?\b|\bofferings?\b/.test(q)) kinds.push("offerings");
+    if (kinds.length) hint.kinds = kinds;
+  }
+  const ORD = { primeir: 1, "1a": 1, "1o": 1, segund: 2, "2a": 2, "2o": 2, terceir: 3, "3a": 3, "3o": 3, quart: 4, "4a": 4, "4o": 4, quint: 5, sext: 6 };
+  for (const [w, n] of Object.entries(ORD)) if (new RegExp("\\b" + w + "\\w*\\b").test(q)) { hint.pos = { n }; break; }
+  if (!hint.pos) {
+    if (/\b(de cima|do topo|superior|em cima)\b/.test(q)) hint.pos = { side: "top" };
+    else if (/\b(de baixo|inferior|embaixo|em baixo)\b/.test(q)) hint.pos = { side: "bottom" };
+    else if (/\b(da esquerda|a esquerda|esquerdo)\b/.test(q)) hint.pos = { side: "left" };
+    else if (/\b(da direita|a direita|direito)\b/.test(q)) hint.pos = { side: "right" };
+    else if (/\b(do meio|central|do centro)\b/.test(q)) hint.pos = { side: "mid" };
+  }
+  hint.ask = /\b(avali\w*|nota|acha|combina\w*|sinergia|contra|counter\w*|como (?:jogar|usar|funciona)|melhor\w*|troc\w*|substitu\w*|no lugar|forte|fraca|meta|vale|serve|funciona|dica\w*|presta|build|sugest\w*|sugere|recomend\w*|o que faz\w*|explica\w*)\b/.test(q);
+  return hint;
+}
+function pickByPos(dets, pos) {
+  if (!pos || !dets.length) return null;
+  if (pos.n) return dets[pos.n - 1] || null;
+  const c = (d) => [(d.box[0] + d.box[2]) / 2, (d.box[1] + d.box[3]) / 2];
+  const cs = dets.map(c), mx = cs.reduce((a, p) => a + p[0], 0) / cs.length, my = cs.reduce((a, p) => a + p[1], 0) / cs.length;
+  const f = { top: (p) => p[1], bottom: (p) => -p[1], left: (p) => p[0], right: (p) => -p[0], mid: (p) => Math.hypot(p[0] - mx, p[1] - my) }[pos.side];
+  let bi = 0;
+  cs.forEach((p, i) => { if (f(p) < f(cs[bi])) bi = i; });
+  return dets[bi];
+}
+async function aiImage(att, text = "") {
+  const { im, id } = att;
+  VIMGS.set(id, im);
+  const thumb = thumbOf(im), hint = visionHint(text);
+  await aiVisionRun({ who: "u", text, img: thumbOf(im, 260), t: Date.now() }, "Analisando a imagem...", async (setWait) => {
+    if (!visionEngine().ready()) setWait("Preparando o reconhecimento (só na primeira vez)...");
+    const r = await visionEngine().recognize(im, { ...visionOpts(setWait), hint });
+    let h = aiVisionHtml(r, id, thumb, hint);
+    // pergunta junto com a imagem: a IA responde usando o que foi reconhecido
+    if (hint.ask && r.dets.length) {
+      const focus = pickByPos(r.dets, hint.pos);
+      const names = (focus ? [focus] : r.dets).map((d) => d.e.name);
+      const st = aiState();
+      try {
+        const res = aiEngine().answer(text + " : " + names.join(", "), st.ctx || {});
+        st.ctx = res.ctx || {};
+        h += `<p class="ai-sec">Sobre o que você perguntou</p>` + res.html;
+      } catch (e) { console.error(e); }
+    }
+    return h;
+  });
+}
+function aiVisionHtml(r0, id, thumb, hint = {}) {
+  // incertos ficam fora dos cartões quando há achados firmes (costumam ser cenário parecido com ícone)
+  const firm = r0.dets.filter((d) => d.conf !== "baixa"), maybe = firm.length ? r0.dets.filter((d) => d.conf === "baixa") : [];
+  const r = { ...r0, dets: firm.length ? firm : r0.dets };
+  const A = aiEngine(), n = r.dets.length, pc = (v, t) => (v / t * 100).toFixed(2) + "%";
+  const boxes = r.dets.map((d, i) => { const [x0, y0, x1, y1] = d.box; return `<span class="ai-vbox ${d.conf}" style="left:${pc(x0, r.w)};top:${pc(y0, r.h)};width:${pc(x1 - x0, r.w)};height:${pc(y1 - y0, r.h)}"><b>${i + 1}</b></span>`; }).join("");
+  const KIND = { perks: ["perk", "perks"], addons: ["add-on", "add-ons"], items: ["item", "itens"], offerings: ["oferenda", "oferendas"], killers: ["killer", "killers"] };
+  const count = Object.entries(KIND).map(([k, [s, p]]) => { const c = r.dets.filter((d) => d.kind === k).length; return c ? `${c} ${c === 1 ? s : p}` : ""; }).filter(Boolean);
+  let h = n ? `<p>Reconheci <b>${count.join(", ").replace(/, ([^,]*)$/, " e $1")}</b> nesta imagem:</p>`
+    : `<p>Não achei nenhum ícone do jogo com segurança nesta imagem. Arraste sobre a imagem para marcar o ícone à mão, ou mande um print mais de perto.</p>`;
+  h += `<div class="ai-vimg" data-vid="${id}" title="Arraste para marcar um ícone à mão"><img src="${thumb}" alt="">${boxes}</div>`;
+  if (n) h += `<p class="ai-mut ai-vhint">Faltou algum ícone? Arraste sobre a imagem para marcar à mão.</p>`;
+  const used = [hint.role && (hint.role === "K" ? "só perks de killer" : "só perks de survivor"), hint.kinds && !(hint.role && hint.kinds.length === 1 && hint.kinds[0] === "perks") && "só " + hint.kinds.map((k) => KIND[k][1]).join(" e ")].filter(Boolean);
+  if (used.length) h += `<p class="ai-mut">Segui o que você escreveu: ${esc(used.join(", "))}.</p>`;
+  const focus = pickByPos(r.dets, hint.pos);
+  if (focus) h += `<p>Você perguntou sobre o ícone <b>${r.dets.indexOf(focus) + 1}</b>:</p>` + A.visionCard(focus.kind, focus.e, n > 1 ? r.dets.indexOf(focus) + 1 : 0, focus.conf) + (n > 1 ? `<p class="ai-sec">Todos os ícones da imagem</p>` : "");
+  r.dets.forEach((d, i) => {
+    if (focus && n === 1) return;
+    h += A.visionCard(d.kind, d.e, n > 1 ? i + 1 : 0, d.conf);
+    if (d.twins && d.twins.length) h += `<p class="ai-mut ai-alts">O ícone dessa ${d.kind === "perks" ? "perk" : "peça"} é idêntico ao de ${d.twins.map((a) => A.visionChip(a.kind, a.e)).join(" ")} nos dados do programa, então pode ser ${d.twins.length > 1 ? "qualquer uma delas" : "qualquer uma das duas"}.</p>`;
+    if (d.conf !== "alta" && d.alts.length) h += `<p class="ai-mut ai-alts">Pode ser também: ${d.alts.slice(0, 3).map((a) => A.visionChip(a.kind, a.e)).join(" ")}</p>`;
+  });
+  if (maybe.length) h += `<p class="ai-mut ai-alts">Talvez também (incerto, pode ser parte do cenário): ${maybe.slice(0, 6).map((d) => A.visionChip(d.kind, d.e)).join(" ")}</p>`;
+  const pk = r.dets.filter((d) => d.kind === "perks");
+  if (!hint.ask && pk.length >= 3 && pk.every((d) => d.e.role === pk[0].e.role)) h += `<div class="ai-acts"><button class="ai-btn" data-ai-say="${esc("avalia essa build: " + pk.slice(0, 4).map((d) => d.e.name).join(", "))}">Avaliar essa build</button></div>`;
+  return h;
+}
+function aiRegionStart(e) {
+  const box = e.target.closest && e.target.closest(".ai-vimg[data-vid]");
+  if (!box || e.button !== 0) return;
+  e.preventDefault();
+  const im = VIMGS.get(box.dataset.vid);
+  if (!im) return toast("Para marcar à mão, envie a imagem de novo: a original não fica salva na conversa.");
+  const rc = box.getBoundingClientRect(), sel = document.createElement("span");
+  sel.className = "ai-vsel"; box.appendChild(sel);
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  const x0 = cl(e.clientX, rc.left, rc.right), y0 = cl(e.clientY, rc.top, rc.bottom);
+  let x1 = x0, y1 = y0;
+  const draw = () => { sel.style.left = Math.min(x0, x1) - rc.left + "px"; sel.style.top = Math.min(y0, y1) - rc.top + "px"; sel.style.width = Math.abs(x1 - x0) + "px"; sel.style.height = Math.abs(y1 - y0) + "px"; };
+  const mv = (ev) => { x1 = cl(ev.clientX, rc.left, rc.right); y1 = cl(ev.clientY, rc.top, rc.bottom); draw(); };
+  const up = () => {
+    window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up);
+    sel.remove();
+    if (Math.abs(x1 - x0) < 8 || Math.abs(y1 - y0) < 8) return;
+    const sx = im.naturalWidth / rc.width, sy = im.naturalHeight / rc.height;
+    aiRegion(im, [(Math.min(x0, x1) - rc.left) * sx, (Math.min(y0, y1) - rc.top) * sy, (Math.max(x0, x1) - rc.left) * sx, (Math.max(y0, y1) - rc.top) * sy]);
+  };
+  window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
+}
+async function aiRegion(im, b) {
+  const crop = [b[0], b[1], b[2] - b[0], b[3] - b[1]];
+  await aiVisionRun({ who: "u", text: "Este ícone:", img: thumbOf(im, 160, crop), t: Date.now() }, "Analisando a região marcada...", async (setWait) => {
+    const r = await visionEngine().recognize(im, { ...visionOpts(setWait), box: b });
+    const A = aiEngine(), d = r.dets[0];
+    if (!d) return `<p>Não reconheci nenhum ícone do jogo nessa região. Marque o ícone inteiro (o losango ou o quadrado todo), com uma pequena sobra em volta.</p>`;
+    let h = `<p>${d.conf === "alta" ? "Esse ícone é:" : d.conf === "media" ? "Esse ícone provavelmente é:" : "Não tenho certeza; o mais parecido é:"}</p>` + A.visionCard(d.kind, d.e, 0, d.conf);
+    if (d.twins && d.twins.length) h += `<p class="ai-mut ai-alts">O ícone dessa ${d.kind === "perks" ? "perk" : "peça"} é idêntico ao de ${d.twins.map((a) => A.visionChip(a.kind, a.e)).join(" ")} nos dados do programa, então pode ser ${d.twins.length > 1 ? "qualquer uma delas" : "qualquer uma das duas"}.</p>`;
+
+    if (d.alts.length) h += `<p class="ai-mut ai-alts">${d.conf === "alta" ? "Outros parecidos" : "Pode ser também"}: ${d.alts.slice(0, 3).map((a) => A.visionChip(a.kind, a.e)).join(" ")}</p>`;
+    return h;
+  });
 }

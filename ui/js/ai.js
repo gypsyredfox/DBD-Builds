@@ -865,6 +865,28 @@ export function createAI(DBD, env = {}) {
     const k = killerList.find((x) => fold(x.name) === fold(a.killer));
     return `<p><span class="ai-chip"><img src="${esc(a.img)}" alt="">${esc(dn(a))}</span> <span class="ai-mut">add-on ${esc(a.rarity || "")}${k ? " de " + esc(kdn(k)) : a.killer ? " de " + esc(a.killer) : ""}</span></p><p>${esc(strip(a.desc_pt || a.desc))}</p>`;
   }
+  // cartão de um ícone reconhecido numa imagem: ícone oficial, nome, tipo, dono e descrição oficial
+  const RAR_PT = { common: "comum", uncommon: "incomum", rare: "raro", "very-rare": "muito raro", "ultra-rare": "ultra raro", visceral: "visceral", iridescent: "iridescente", event: "de evento" };
+  const RAR_F = (r) => (RAR_PT[r] || r || "").replace(/o$/, "a");
+  function visionCard(kind, e, n, conf) {
+    const cf = conf === "alta" ? "" : `<span class="ai-conf ${conf}">${conf === "media" ? "provável" : "incerto"}</span>`;
+    const num = n ? `<span class="ai-n">${n}</span> ` : "";
+    if (kind === "killers") return `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${env.ktile ? env.ktile(e) : `<img class="ai-ic" src="${esc(e.img)}" alt="">`}</span><div><div class="ai-cardh">${num}<b class="ai-pn" data-ai-killer="${esc(e.name)}">${esc(kdn(e))}</b> <span class="ai-mut">killer</span>${cf}</div><div class="ai-mut">Poder: ${esc(e.power_pt || e.power || "")}</div></div></div></div>`;
+    let label = "", act = "";
+    if (kind === "perks") {
+      const p = perkBy.get(fold(e.name));
+      label = `perk de ${e.role === "K" ? "killer" : "survivor"}`;
+      act = `data-ai-perk="${esc(e.name)}"`;
+      return `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf("perks", e)}</span><div><div class="ai-cardh">${num}<b class="ai-pn" ${act}>${esc(dn(e))}</b> <span class="ai-mut">${label}</span>${p ? ownerTag(p) : ""}${cf}</div>${odesc(e)}</div></div></div>`;
+    }
+    if (kind === "addons") {
+      const k = killerList.find((x) => fold(x.name) === fold(e.killer));
+      label = `add-on ${RAR_PT[e.rarity] || e.rarity || ""}${k ? " " + deOwner(kdn(k)) : e.killer ? " de " + e.killer : e.role === "S" ? " de item" : ""}`;
+    } else if (kind === "items") label = `item ${RAR_PT[e.rarity] || e.rarity || ""}`;
+    else if (kind === "offerings") label = `oferenda ${RAR_F(e.rarity)}${e.role === "K" ? " de killer" : e.role === "S" ? " de survivor" : ""}`;
+    return `<div class="ai-bp"><div class="ai-card"><span class="ai-tile">${tileOf(kind, e)}</span><div><div class="ai-cardh">${num}<b>${esc(dn(e))}</b> <span class="ai-mut">${esc(label.trim())}</span>${cf}</div>${odesc(e)}</div></div></div>`;
+  }
+  const visionChip = (kind, e) => kind === "perks" ? `<span class="ai-chip" data-ai-perk="${esc(e.name)}"><img src="${esc(e.img)}" alt="">${esc(dn(e))}</span>` : kind === "killers" ? `<span class="ai-chip k" data-ai-killer="${esc(e.name)}"><img src="${esc(e.img)}" alt="">${esc(kdn(e))}</span>` : `<span class="ai-chip"><img src="${esc(e.img)}" alt="">${esc(dn(e))}</span>`;
   function itemInfo(i, kind) {
     return `<p><span class="ai-chip"><img src="${esc(i.img)}" alt="">${esc(dn(i))}</span> <span class="ai-mut">${kind === "offering" ? "oferenda" : "item"} ${esc(i.rarity || "")}</span></p><p>${esc(strip(i.desc_pt || i.desc))}</p>`;
   }
@@ -1300,5 +1322,5 @@ export function createAI(DBD, env = {}) {
     return out(`<p>Não consegui entender essa pergunta${got.length ? ` (entendi: ${esc(got.join("; "))})` : ""}. Tente de outro jeito, por exemplo:</p><ul><li>"build anti gen para killer"</li><li>"build de survivor para cura e aura"</li><li>"o que faz Lithe?"</li><li>"como jogar contra a Nurse"</li><li>"quais perks bloqueiam gerador?"</li><li>"o que é Hemorragia?"</li></ul>`);
   }
 
-  return { answer, greet, perks, optimize, makeParams, findEntities };
+  return { answer, greet, perks, optimize, makeParams, findEntities, visionCard, visionChip };
 }

@@ -160,6 +160,7 @@ Botão de balão de conversa na coluna da esquerda. Abre um painel de conversa q
 - **Cenários exatos**: entende quando cada perk ativa (ao enganchar, em perseguição, no fim da partida...), o que ela faz (Exposed, Oblivious, regressão, bloqueio...) e de quem mostra a aura (killer, survivors, feridos, quem está curando, geradores, totens, baús, janelas...).
 - **Conversa com contexto**: "e sem hex?", "outra opção", "por que a terceira?", "troca Lithe por Sprint Burst", "e para a Huntress?", "e de survivor?".
 - **Perguntas**: o que uma perk faz, qual de duas perks é melhor, se duas perks combinam, quais perks fazem algo, como jogar com ou contra cada killer, estratégias (3-gen, slug, rodízio de ganchos, furtividade, gen rush), mecânicas e efeitos de status, mapas e Bloodpoints.
+- **Reconhecer por imagem**: cole um print (Ctrl+V), arraste uma imagem ou use o botão de imagem. Ele acha cada perk, add-on, item, oferenda e killer da imagem (HUD da partida, tela de loadout, placar, sites, prints pequenos ou de baixa qualidade) e mostra o ícone e a descrição oficiais de cada um, numerados sobre a imagem, com o grau de certeza. Dá para escrever junto ("são perks de killer", "qual é a de cima?", "avalia essa build") e marcar à mão um ícone que faltou. Tudo no próprio computador.
 - **Criar perfil com esta build** salva a build sugerida como perfil. A conversa fica salva; **Resetar** apaga o histórico.
 
 ## Conforto

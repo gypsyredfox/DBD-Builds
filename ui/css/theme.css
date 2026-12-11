@@ -585,7 +585,8 @@ label.set-row:hover { background: rgba(255, 255, 255, .04); }
 .set-row input:focus-visible + .set-sw { box-shadow: 0 0 0 2px #fff; }
 .set-tx { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .set-tx b { font: 700 14px/1.2 var(--f-cond); letter-spacing: .03em; text-transform: uppercase; color: #fff; }
-.set-tx small { font-size: 12px; line-height: 1.45; color: var(--ink-3); }
+.set-tx small { font-size: 12px; line-height: 1.45; color: var(--ink-2); opacity: .88; }
+.opt:has(.terms) { contain-intrinsic-size: auto 190px; }
 .set-row select { width: 130px; flex: none; }
 .set-zoom { margin: 0; flex: none; }
 
@@ -716,10 +717,10 @@ label.set-row:hover { background: rgba(255, 255, 255, .04); }
 .b-head .dirty, .b-head:has(.dirty) .dirty { grid-row: 3; grid-column: 1 / -1 !important; justify-self: start; margin: 2px 0 0 6px; padding: 3px 7px; font-size: 10px; }
 .b-head:has(.bchar) .dirty { margin-left: 66px; }
 /* prévia ao passar o mouse nos espaços da build (mesmo cartão da lista de seleção) */
-.hovcard { position: fixed; z-index: 900; width: min(640px, calc(100vw - 16px)); pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out); visibility: hidden; }
+.hovcard { position: fixed; z-index: 900; width: min(780px, calc(100vw - 16px)); pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out); visibility: hidden; }
 .hovcard.show { opacity: 1; transform: none; visibility: visible; }
 .hovcard .opt { margin: 0; content-visibility: visible; background: #17161a; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 18px 40px -10px #000; }
-.hovcard .o-desc { max-height: 46vh; overflow: hidden; }
+.hovcard .o-desc { max-height: calc(100vh - 24px); overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .hovcard { transition: none; transform: none; } }
 /* ranking: o seletor de efeito ocupa o espaço; o de tipo de peça fica com largura fixa (antes o efeito encolhia a 37 px) */
 .rk-pick #rkstat { flex: 1 1 auto; width: auto; min-width: 0; }
@@ -972,3 +973,16 @@ label.set-row:hover { background: rgba(255, 255, 255, .04); }
 .ai-opt > span { display: block; margin-top: 4px; font-size: 12.5px; color: var(--ink-3); line-height: 1.45; }
 .ai-opt input[type=checkbox] { margin-right: 6px; vertical-align: -2px; }
 .ai-opt .ai-acts label { font-size: 12.5px; color: var(--ink-2); }
+
+/* ── explicação dos termos do jogo dentro de cada perk (terms.js) ── */
+.terms { margin-top: 9px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .09); columns: 260px 3; column-gap: 20px; }
+.tm { break-inside: avoid; margin-bottom: 6px; display: grid; grid-template-columns: 20px 1fr; gap: 7px; align-items: start; font-size: 11.5px; line-height: 1.45; color: var(--ink-2); opacity: .88; }
+.opt:has(.terms) { contain-intrinsic-size: auto 190px; }
+.tm > img { width: 20px; height: 20px; margin-top: -1px; object-fit: contain; opacity: .8; }
+.desc .tm b { color: var(--ink); font-weight: 600; margin-right: 3px; }
+.desc .tm.buff b { color: #f0c94f; }
+.desc .tm.debuff b { color: #f0796b; }
+.opt .o-terms { grid-column: 1 / -1; padding: 9px 14px 5px; border-top: 1px solid var(--seam); background: rgba(0, 0, 0, .16); }
+.o-terms .terms { margin: 0; padding: 0; border: 0; }
+.gp-perk .tm > img { width: 20px; height: 20px; }
+.gp-perk .tm b { font-size: inherit; }

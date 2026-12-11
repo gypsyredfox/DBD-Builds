@@ -1190,7 +1190,7 @@ export function createAI(DBD, env = {}) {
       if (p) {
         const P = makeParams(last.req);
         const set = last.perks.map((n) => perkBy.get(fold(n))).filter(Boolean);
-        return out(`<p>${chip(p)} entrou porque ${esc(whyPerk(p, P, set))}</p><p>${esc(p.desc)}</p>`);
+        return out(`<p>${chip(p)} entrou porque ${esc(whyPerk(p, P, set))}</p>${odesc(p.e)}`);
       }
       if (/build|essa|isso|ela/.test(q)) {
         const P = makeParams(last.req); const set = last.perks.map((n) => perkBy.get(fold(n))).filter(Boolean);
@@ -1379,7 +1379,7 @@ export function createAI(DBD, env = {}) {
       const sa = perkScore(a, P), sb = perkScore(b, P);
       const win = sa >= sb ? a : b, lose = win === a ? b : a;
       const diff = (x, y) => Object.entries(x.tags).filter(([f, w]) => w >= 2 && !(y.tags[f] >= 2)).map(([f]) => fname(x.role, f));
-      let h = `<p><b>${esc(dn(a.e))}</b> × <b>${esc(dn(b.e))}</b></p><ul><li>${chip(a)}${ownerTag(a)} ${esc(firstSentences(a.desc, 220))}</li><li>${chip(b)}${ownerTag(b)} ${esc(firstSentences(b.desc, 220))}</li></ul>`;
+      let h = `<p><b>${esc(dn(a.e))}</b> × <b>${esc(dn(b.e))}</b></p><ul><li>${chip(a)}${ownerTag(a)} ${odesc(a.e)}</li><li>${chip(b)}${ownerTag(b)} ${odesc(b.e)}</li></ul>`;
       const da = diff(a, b), db = diff(b, a);
       if (da.length) h += `<p>${esc(dn(a.e))} cobre ${esc(listPt(da))}, que ${esc(dn(b.e))} não cobre.</p>`;
       if (db.length) h += `<p>${esc(dn(b.e))} cobre ${esc(listPt(db))}, que ${esc(dn(a.e))} não cobre.</p>`;

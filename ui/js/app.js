@@ -16,6 +16,7 @@ import { createAI } from "./ai.js";
 import { createVision } from "./vision.js";
 import { readText, readDigits } from "./ocr.js";
 import { noFlavor } from "./extras.js";
+import { termsHtml } from "./terms.js";
 import { realEffect, warningsOf, TAGS, tagsOf, encodeBuild, decodeBuild, checkUpdate, mergeExtra, itemResource, pendingTranslations, parseTranslations, quickCheck } from "./extras.js";
 
 const tauri = window.__TAURI__;
@@ -61,6 +62,11 @@ function swapTexts() {
   for (const kind of ["perks", "items", "addons", "offerings"]) for (const e of DBD[kind]) e.desc = en ? e.desc_en || e.desc_pt : e.desc_pt;
   for (const k of DBD.killers) k.powerDesc = en ? k.powerDesc_en || k.powerDesc_pt : k.powerDesc_pt;
 }
+// descrição que aparece na tela: nas perks, com a explicação de cada termo do jogo (terms.js) no idioma das descrições
+const perkTerms = (e) => (DBD.perks.includes(e) ? termsHtml(e, LANG.desc) : "");
+function descHtml(e) { return (e.desc || "") + perkTerms(e); }
+// nos cartões de lista as explicações ocupam a largura toda, embaixo
+function optTerms(e) { const t = perkTerms(e); return t && `<span class="o-terms desc">${t}</span>`; }
 const FLAG_BR = `<svg viewBox="0 0 28 20"><rect width="28" height="20" fill="#009b3a"/><path d="M14 2.2 25.6 10 14 17.8 2.4 10z" fill="#fedf00"/><circle cx="14" cy="10" r="4.6" fill="#002776"/><path d="M9.6 9.1c3-.9 6.2-.6 8.8.8" stroke="#fff" stroke-width=".8" fill="none"/></svg>`;
 const FLAG_US = `<svg viewBox="0 0 28 20"><rect width="28" height="20" fill="#fff"/>${[0, 2, 4, 6, 8, 10, 12].map((i) => `<rect y="${i * 20 / 13}" width="28" height="${20 / 13}" fill="#b22234"/>`).join("")}<rect width="12" height="${20 * 7 / 13}" fill="#3c3b6e"/>${[1, 3, 5, 7, 9].map((y) => [1.5, 4, 6.5, 9, 11].map((x) => `<circle cx="${x}" cy="${y * 1.02}" r=".45" fill="#fff"/>`).join("")).join("")}</svg>`;
 // as duas bandeiras cortadas na diagonal, uma completando a outra
@@ -579,7 +585,7 @@ function gKillerCard(k) {
     ${sum ? `<p class="g-sum">${esc(gt(sum[0], sum[1]))}</p>` : ""}${out ? `<span class="g-out">${esc(out)}</span>` : ""}
     <span class="g-more">${gt("Ver tudo sobre este killer", "See everything about this killer")} ›</span></article>`;
 }
-function gPerkFull(p) { return `<div class="gp-perk"><img src="${esc(p.img)}" alt=""><div><b>${esc(dn(p))}</b><div class="desc">${p.desc || ""}</div></div></div>`; }
+function gPerkFull(p) { return `<div class="gp-perk"><img src="${esc(p.img)}" alt=""><div><b>${esc(dn(p))}</b><div class="desc">${descHtml(p)}</div></div></div>`; }
 function gKillerPop(name) {
   const k = killers.get(name) || DBD.killers.find((x) => fold(x.name) === fold(name));
   if (!k) return;
@@ -777,7 +783,7 @@ function renderBuilder() {
   const perks = d.perks.map((n, i) => {
     const p = n && byName.perks.get(n);
     const tiers = `<div class="tiers ${p ? "" : "hidden"}">${[1, 2, 3].map((t) => `<button class="t${t} ${d.tiers[i] === t ? "on" : ""}" data-tier="${i}:${t}" title="Tier ${"I".repeat(t)}">${"I".repeat(t)}</button>`).join("")}</div>`;
-    return slotHtml("perk" + i, "dia", p ? tile("perks", p, d.tiers[i]) : "", p ? p.name : "", "", p ? `draggable="true" data-drag="${i}"` : `data-drag="${i}"`).replace(/<\/div>$/, tiers + "</div>");
+    return slotHtml("perk" + i, "dia", p ? tile("perks", p, d.tiers[i]) : "", p ? dn(p) : "", "", p ? `draggable="true" data-drag="${i}"` : `data-drag="${i}"`).replace(/<\/div>$/, tiers + "</div>");
   }).join("");
 
   $("#stage").innerHTML = `<div class="builder">
@@ -906,7 +912,7 @@ function renderInventory() {
       return `<button class="opt ${cur === e.name ? "on" : ""} ${isTaken ? "taken" : ""}" data-pick="${esc(e.name)}" ${isTaken ? 'title="Já equipado em outro espaço"' : ""}>
         <span class="o-ic">${tile(o.kind, e, tier)}${own ? `<span class="own ${own.has(e.name) ? "on" : ""}" data-own="perks|${esc(e.name)}" role="button" title="${own.has(e.name) ? "Tenho esta perk (clique para desmarcar)" : "Marcar: tenho esta perk"}">${CHECK}</span>` : ""}</span>
         <span class="o-name"><b>${esc(dn(e))}</b>${o.kind !== "perks" ? `<span class="rar ${e.rarity}">${RAR_PT[e.rarity] || e.rarity}</span>` : ""}${e.isNew ? `<span class="rar new">Novo · texto em inglês</span>` : e.changed ? `<span class="rar new">Mudou no patch · inglês</span>` : ""}<span>${sub}</span></span>
-        <span class="o-desc desc">${e.desc}</span></button>`;
+        <span class="o-desc desc">${e.desc}</span>${optTerms(e)}</button>`;
     }).join("");
   }
   box.innerHTML = `
@@ -1072,7 +1078,7 @@ function renderSummary() {
   }).join("");
 
   const pieces = (killer ? [`<div class="piece">${killerTile(killer)}<div><h6>${esc(kpw(killer))} <span class="k">Poder · ${esc(kdn(killer))}</span></h6>${killerStats(killer)}<div class="desc">${killer.powerDesc}</div></div></div>`] : [])
-    .concat(eq.map((x) => `<div class="piece">${tile(x.kind, x.e, x.tier)}<div><h6>${esc(dn(x.e))} <span class="k">${esc(x.label)}${x.kind === "perks" ? " · Tier " + "I".repeat(x.tier) : ""}</span></h6><div class="desc">${x.e.desc}</div></div></div>`));
+    .concat(eq.map((x) => `<div class="piece">${tile(x.kind, x.e, x.tier)}<div><h6>${esc(dn(x.e))} <span class="k">${esc(x.label)}${x.kind === "perks" ? " · Tier " + "I".repeat(x.tier) : ""}</span></h6><div class="desc">${descHtml(x.e)}</div></div></div>`));
 
   // ── resumo geral da build ──
   const calc = stats.map(([stat, cs]) => {
@@ -1083,13 +1089,12 @@ function renderSummary() {
   const offCount = stats.reduce((t, [, cs]) => t + cs.filter((c) => !c.on).length, 0);
   const activeCount = calc.reduce((t, x) => t + x.n, 0);
   const lost = calc.filter((x) => x.dr && Math.abs(x.naive - x.r.total) > 1e-6);
-  const STATUS = ["Haste", "Hindered", "Endurance", "Exposed", "Exhausted", "Blindness", "Broken", "Deep Wound", "Mangled", "Haemorrhage", "Oblivious", "Undetectable", "Incapacitated", "Expertise", "Cursed", "Madness", "Reassurance", "Lullaby"];
   const notes = [];
   for (const x of eq) {
     const plain = x.e.desc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     const tags = [];
     const st = new Set();
-    for (const m of x.e.desc.matchAll(/<i><b>([^<]+)<\/b><\/i>/g)) { const n = m[1].trim(); if (STATUS.includes(n)) st.add(n); }
+    for (const m of x.e.desc.matchAll(/<i><b>([^<]+)<\/b><\/i>/g)) { const n = m[1].trim(); if (STATUS_LIST.includes(n)) st.add(n); }
     if (st.size) tags.push([...st].join(", "));
     if (/\baura/i.test(plain)) tags.push("leitura de aura");
     const ch = plain.match(/(\d+) cargas/);
@@ -1212,7 +1217,7 @@ async function openSearch() {
         return `<button class="opt ${why ? "taken" : ""}" data-gpick="${i}" ${why ? `title="${esc(why)}"` : ""}>
           <span class="o-ic">${ic}</span>
           <span class="o-name"><b>${esc(x.kind === "killers" ? kdn(x.e) : dn(x.e))}</b><span class="rar ${x.e.rarity || ""}" style="${x.e.rarity ? "" : "display:none"}">${RAR_PT[x.e.rarity] || ""}</span><span>${KIND_PT[x.kind]} · ${sub}</span>${why ? `<span style="color:var(--amber)">${esc(why)}</span>` : ""}</span>
-          <span class="o-desc desc">${x.kind === "killers" ? x.e.powerDesc : x.e.desc}</span></button>`;
+          <span class="o-desc desc">${x.kind === "killers" ? x.e.powerDesc : x.e.desc}</span>${optTerms(x.e)}</button>`;
       }).join("");
     m._res = res;
   };
@@ -1304,8 +1309,8 @@ function addTag(raw) {
 }
 
 /* ───────────── 8. estados ───────────── */
-const STATUS_LIST = ["Haste", "Hindered", "Endurance", "Exposed", "Exhausted", "Blindness", "Broken", "Deep Wound", "Mangled", "Haemorrhage", "Oblivious", "Undetectable", "Incapacitated", "Expertise", "Cursed", "Madness", "Reassurance", "Lullaby"];
-const STATUS_RE = STATUS_LIST.map((st) => [st, new RegExp(`\\b${st.replace(" ", "\\s+")}\\b`)]);
+const STATUS_LIST = ["Haste", "Hindered", "Endurance", "Exposed", "Exhausted", "Blindness", "Broken", "Deep Wound", "Mangled", "Hemorrhage", "Oblivious", "Undetectable", "Elusive", "Incapacitated", "Expertise", "Cursed", "Madness", "Reassurance", "Lullaby"];
+const STATUS_RE = STATUS_LIST.map((st) => [st, new RegExp(`\\b${st.replace(" ", "\\s+").replace("Hem", "Ha?em")}\\b`)]);
 function statusesOf(e) {
   const t = e.text || e.desc || "";
   return STATUS_RE.filter(([, re]) => re.test(t)).map(([st]) => st);
@@ -2859,7 +2864,7 @@ function hoverCardHtml({ kind, e, tier = 3 }) {
     : kind === "offerings" ? (e.role === "both" ? "Survivor e Killer" : e.role === "S" ? "Survivor" : "Killer") : "";
   return `<div class="opt hc-opt"><span class="o-ic">${tile(kind, e, tier)}</span>
     <span class="o-name"><b>${esc(dn(e))}</b>${kind !== "perks" && e.rarity ? `<span class="rar ${e.rarity}">${RAR_PT[e.rarity] || e.rarity}</span>` : ""}<span>${sub}</span></span>
-    <span class="o-desc desc">${e.desc || ""}</span></div>`;
+    <span class="o-desc desc">${e.desc || ""}</span>${optTerms(e)}</div>`;
 }
 function hideHoverCard() {
   clearTimeout(hov.timer); hov.slot = null;
@@ -2895,7 +2900,7 @@ for (const t of ["mousedown", "dragstart", "wheel", "keydown", "blur"]) window.a
    Sistema especialista próprio (ai.js + ai_kb.js): roda dentro do programa, sem internet e sem outras IAs.
    A conversa fica salva em store.ai (perfis.json) e só some com "Resetar". */
 function aiEngine() {
-  if (!AI) AI = createAI(DBD, { guide: G, ksum: KSUM, dn, kdn: (k) => (k ? (LANG.names === "pt" && k.name_pt) || k.name : ""), owned: () => (store.owned && store.owned.perks) || [], tile: (kind, e) => tile(kind, e, 3), ktile: (k) => killerTile(k), descOf: (e) => e.desc,
+  if (!AI) AI = createAI(DBD, { guide: G, ksum: KSUM, dn, kdn: (k) => (k ? (LANG.names === "pt" && k.name_pt) || k.name : ""), owned: () => (store.owned && store.owned.perks) || [], tile: (kind, e) => tile(kind, e, 3), ktile: (k) => killerTile(k), descOf: descHtml,
     profiles: () => store.profiles.filter((p) => !String(p.id).startsWith("__tour")),
     history: () => aiState().msgs.filter((m) => m.who === "a" && m.build),
     mapinfo: MAPINFO, wchars: WCHARS,

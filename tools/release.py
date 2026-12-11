@@ -95,6 +95,11 @@ def main():
         print(bat.stdout[-3000:])
         if bat.returncode != 0:
             sys.exit("a bateria da IA falhou: corrija antes de lançar (ou use --sem-bateria, sabendo do risco)")
+        # todo termo do jogo citado numa perk precisa ter explicação nos dois idiomas
+        ter = subprocess.run(["node", str(ROOT / "tools" / "termos.mjs")], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        print(ter.stdout[-3000:])
+        if ter.returncode != 0:
+            sys.exit("há termo de perk sem explicação: complete ui/js/terms.js (ou use --sem-bateria)")
 
     # tabela fixa de números das peças do código curto: acrescenta as peças novas (nunca reordena)
     run(["node", str(ROOT / "tools" / "gen_ids.mjs")])

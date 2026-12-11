@@ -10,7 +10,7 @@ Programa para Windows que monta, guarda e compara builds de **Dead by Daylight**
 - **Killer:** killer, 4 perks, 2 add-ons do poder e oferenda.
 - Cada perk em tier I, II ou III.
 - Lista de seleção com ícone, nome, raridade, de quem é a perk e a descrição completa.
-- Cada perk explica os termos do jogo que cita (Endurance, Haste, Exposed, aura, Skill Check...), com os números, em português ou em inglês.
+- Cada perk explica os efeitos que cita (Endurance, Haste, Elusive, Exposed...), com os números, em português ou em inglês.
 - Busca pelo nome em português ou em inglês, ou pelo efeito (ex.: "velocidade de reparo").
 - Filtros por tipo, função e estado, e "só as minhas".
 - Marcar as perks e os killers que você tem.

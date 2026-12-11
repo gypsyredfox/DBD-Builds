@@ -83,6 +83,10 @@ for x in out["killers"]:
         x.update(st)
     else:
         errors.append(f"killer: {x['name']} has no official attributes")
+# mudanças das notas oficiais que a API ainda não tem (ela está na 10.3.0); apagar quando ela atualizar
+NOTAS_OFICIAIS = {"Wraith": {"terror": 24.0}}  # 10.3.2a, 10/12/2026
+for x in out["killers"]:
+    x.update(NOTAS_OFICIAIS.get(x["name"], {}))
 for x in out["killers"]:
     if not x["img"] or not (ROOT / "ui" / x["img"]).exists():
         errors.append(f"killer: {x['name']} has no portrait")
@@ -127,6 +131,8 @@ known = {}
 for kind in ("perks", "items", "addons", "offerings"):
     api = json.loads((ROOT / "data" / "official" / f"{kind}.json").read_text(encoding="utf-8"))
     known[kind] = {k: sig(v.get("description"), v.get("tunables")) for k, v in api.items()}
+# a Best Gift Ever foi corrigida à mão (10.3.1); a assinatura tem de ser a do texto que a API ainda devolve
+known["perks"]["S55P03"] = "efc96ef0"
 known["characters"] = {c["id"]: "" for c in chars.values()}
 # id oficial da perk -> nome (o Santuário dos Segredos semanal lista perks por id)
 known["perkNames"] = {k: v.get("name") for k, v in json.loads((ROOT / "data" / "official" / "perks.json").read_text(encoding="utf-8")).items()}

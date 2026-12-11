@@ -28,7 +28,7 @@ export const SURVIVOR = [
     { t: "Plan the next tile before leaving the current one", d: "The costliest mistake is dropping a pallet with nowhere to go. While looping, look around and pick the next strong spot; only drop the pallet when the killer is committed to going around." },
     { t: "A pallet dropped too early is a wasted pallet", d: "Drop it when the killer is close enough to be stunned or forced to break it. A pallet dropped 10 metres away only costs you the resource and gives the killer time to kick it." },
     { t: "Run in a straight line only when it pays", d: "Against a 4.6 m/s killer you lose about 0.6 m per second in a straight line. Only cross open ground when the gap is already big enough to reach the next tile." },
-    { t: "Bloodlust is your cue", d: "After 15, 25 and 35 seconds of continuous chase the killer gets faster. If he hasn't caught you by ~15 s, use a pallet or window to reset Bloodlust instead of dragging the loop." },
+    { t: "Bloodlust is your cue", d: "After 15, 25 and 35 seconds of continuous chase the killer gets faster. If he hasn't caught you by ~15 s, make him break a pallet (that resets Bloodlust) or break line of sight instead of dragging the loop. Out of chase it drains 20% per second." },
     { t: "Window mind game: stop looking back as he arrives", d: "A good killer reads where the survivor's camera points. Near the vault, turn the camera forward and decide by the terror radius sound and the red stain." },
     { t: "Use Exhaustion at the right time", d: "Exhaustion doesn't recover while you run. Walk or stand still (crouching counts) when you have room to recover Sprint Burst and the like." },
     { t: "Breaking line of sight beats speed", d: "If the killer loses sight of you, he depends on scratch marks and blood. Turn behind tall walls, crouch right after the corner and change direction: many killers follow the last direction they saw." },
@@ -36,13 +36,13 @@ export const SURVIVOR = [
   { g: "Generators and objectives", icon: "generators", tips: [
     { t: "A generator takes 90 s alone", d: "With two survivors it doesn't halve: each adds less (cooperation penalty). Four on the same generator is almost always a waste: spread out over generators far from each other." },
     { t: "Don't leave the last 3 generators together", d: "If the remaining generators are close, the killer defends all three at once (3-gen) and the trial stalls. Start with the middle generators that are close to each other and leave the spread-out ones for last." },
-    { t: "Tap the generator the killer kicked", d: "A quick touch stops regression. If it's safe, touch the generator he just kicked once he leaves; it also takes the pressure off regression perks that depend on kicks." },
+    { t: "Stop the kicked generator's regression", d: "A quick tap is no longer enough: since patch 7.5.0 you must repair 5% of the generator (about 4.5 s alone) to stop regression. Go back once the killer leaves and stay until you pass the 5%." },
     { t: "Failed a skill check? Leave if it's dangerous", d: "The failure makes noise and notifies the killer. If he's close, it's better to let go of the generator and hide than to try to finish it." },
     { t: "Totems: only cleanse the ones that matter", d: "There are up to 5 totems per map. Cleansing them all without knowing if there's a hex eats time that should go to generators. Prioritize when the killer is clearly using a Hex or when you have nothing better to do near one." },
   ]},
   { g: "Hooks, healing and rescues", icon: "unhook", tips: [
-    { t: "Each hook stage lasts about 60 s", d: "Don't rush the unhook in the first second with the killer next to the hook: it just hands over the trade. Wait for him to leave or for the save to be safe, but before the stage ends." },
-    { t: "Unhooking with the killer near: protect the rescued", d: "When saving near the killer, stand between him and the unhooked survivor and take the hit. Since patch 9.3.0 the unhooked survivor gets 10% Haste and Endurance for 15 s: use it to run far, not to heal right there." },
+    { t: "Each hook stage lasts 70 s", d: "Don't rush the unhook in the first second with the killer next to the hook: it just hands over the trade. Wait for him to leave or for the save to be safe, but before the stage ends." },
+    { t: "Unhooking with the killer near: protect the rescued", d: "When saving near the killer, stand between him and the unhooked survivor and take the hit. Since patch 10.1.0 the unhooked survivor gets 10% Haste, Endurance and Elusive for 10 s (no Elusive once all generators are powered): use it to run far, not to heal right there." },
     { t: "Healing isn't always worth it", d: "A full heal takes 16 s (alone, no bonuses). Against a killer who injures from range or applies an effect (Legion, Plague, Nemesis), it's often better to play injured and do generators." },
     { t: "Don't unhook when anti-camp is almost full", d: "If the killer is camping, the anti-camp meter fills and the survivor frees themself. Since 9.3.0 it fills 1x in the first 10 s, 2x between 10 and 20 s and 4x after that, within 16 m of the hook." },
     { t: "Don't let dying-state recovery pin you down", d: "Since 9.2.0 recovery in the dying state is automatic. Crawl away from the killer and toward teammates while it rises." },
@@ -56,7 +56,7 @@ export const SURVIVOR = [
   { g: "Endgame", icon: "exit", tips: [
     { t: "A gate takes 20 s to open", d: "Start opening when the killer is far away or chasing someone else. Don't stay mid-gate with the killer coming: he can interrupt you." },
     { t: "The Endgame Collapse lasts 120 s", d: "The timer slows while someone is hooked. If teammates are in danger, use the collapse time to save with the gate already open." },
-    { t: "Hatch with two alive", d: "The hatch only opens when one survivor remains. With two alive and generators left, look for the hatch (it makes an audible wind) so you know where to go when you're alone." },
+    { t: "Hatch with two alive", d: "The hatch only appears, already open, when one survivor remains: with two alive there's no point in looking for it. Keep doing generators and, once alone, walk the map listening for its wind. If the killer closes it, a key (uncommon or better) opens it again." },
     { t: "Leave: don't taunt at the exit", d: "Standing in the gate taunting gives the killer a chance to get you with a ranged hit or power. Extra points aren't worth dying." },
   ]},
   { g: "Common mistakes", icon: "dying", tips: [
@@ -71,7 +71,7 @@ export const KILLER = [
     { t: "Pick the 3 generators you will defend", d: "At the start, see which generators are close to each other and leave them for last. Patrolling 3 generators together wins many trials even without many downs." },
     { t: "Kick generators with intent", d: "Kicking removes a percentage and starts regression, but there is a kick limit per generator. Kick when the generator is high and you can't stay; don't waste time kicking a generator with little progress." },
     { t: "A chase that's too long is a loss", d: "If a survivor holds you for more than 30-40 s on a strong tile, break the pallet or switch targets. On average each survivor does a whole generator every 90 s." },
-    { t: "Use Bloodlust to your advantage", d: "After 15, 25 and 35 s of chase you gain speed. It's lost when you break a pallet, land a hit or get stunned: on short loops it's sometimes better to just go around and let Bloodlust build." },
+    { t: "Use Bloodlust to your advantage", d: "After 15, 25 and 35 s of chase you gain speed. It's lost when you break a pallet, land a hit or use your power: on short loops it's sometimes better to just go around and let Bloodlust build." },
   ]},
   { g: "Chase", icon: "slash", tips: [
     { t: "Cut them off: don't follow, anticipate", d: "A looping survivor runs in a circle. Walk toward where they'll come out, not where they are. On tiles with a window, stand on the side that forces them to choose." },
@@ -82,7 +82,7 @@ export const KILLER = [
   { g: "Hooks and decisions", icon: "hook", tips: [
     { t: "Spreading hooks pays more than killing one", d: "Hooks on different survivors put everyone close to death and force risky saves. Scourge Hook and regression perks also like spread hooks." },
     { t: "Don't stand at the hook", d: "Anti-camp is active within 16 m of the hook and fills faster the longer you stay (9.3.0). Go to nearby generators and come back, or look for whoever came to save." },
-    { t: "The rescuer is usually injured or nearby", d: "After a save, the rescuer is the easiest target: the unhooked survivor has Haste and Endurance for 15 s." },
+    { t: "The rescuer is usually injured or nearby", d: "After a save, the rescuer is the easiest target: the unhooked survivor has Haste, Endurance and Elusive for 10 s (10.1.0)." },
     { t: "The basement hook is the last option", d: "Taking someone to the basement is safe against saves, but costs a lot of walking time. Only worth it when it's close." },
   ]},
   { g: "Endgame", icon: "endgame", tips: [
@@ -96,23 +96,23 @@ export const KILLER = [
 ];
 
 export const NUMBERS = [
-  { t: "Speeds", d: "Running survivor: 4.0 m/s. Killers: most 4.6 m/s (115%); some 4.4 m/s (110%) and a few 4.2 m/s. Crouching and walking are much slower." },
-  { t: "Bloodlust", d: "Tiers 1, 2 and 3 after 15, 25 and 35 s of continuous chase. Lost on a hit, a pallet break, a stun or losing the chase." },
-  { t: "Generator", d: "90 s for one survivor alone, no bonuses. A kicked generator regresses until someone touches it." },
-  { t: "Hook", d: "3 hooks kill (the third kills outright). Each stage lasts about 60 s. Anti-camp at 16 m (9.3.0): fills 1x from 0 to 10 s, 2x from 10 to 20 s and 4x after." },
-  { t: "Unhook", d: "The unhooked survivor gets 10% Haste and Endurance for 15 s (9.3.0). Endurance absorbs a hit that would down you; after that you get Deep Wound." },
+  { t: "Speeds", d: "Running survivor: 4.0 m/s. Killers: most 4.6 m/s (115%); some 4.4 m/s (110%); the Nurse walks at 3.85 m/s and the Shape at 4.2 m/s in Stalker Mode. Crouching and walking are much slower." },
+  { t: "Bloodlust", d: "Tiers 1, 2 and 3 after 15, 25 and 35 s of continuous chase: +0.2 m/s per tier. Lost at once on a hit, a pallet break or using the power; after losing the chase it drains 20% per second." },
+  { t: "Generator", d: "90 s for one survivor alone, no bonuses. A kick removes 5% progress and starts regression, which only stops once a survivor repairs 5% (7.5.0). Each generator takes at most 8 regression events." },
+  { t: "Hook", d: "3 hooks kill (the third kills outright). Each stage lasts 70 s (8.2.0). Anti-camp at 16 m (9.3.0): fills 1x from 0 to 10 s, 2x from 10 to 20 s and 4x after." },
+  { t: "Unhook", d: "The unhooked survivor gets 10% Haste, Endurance and Elusive for 10 s (10.1.0; it used to be 15 s without Elusive). No Elusive once all generators are powered. Endurance absorbs a hit that would down you; after that you get Deep Wound." },
   { t: "Simultaneous hooks", d: "If all remaining survivors are hooked at the same time, all are sacrificed (9.1.0). With two alive, if both fail the hook struggle, the game skips to the sacrifice." },
-  { t: "Healing", d: "A full heal takes 16 s alone. Med-kits and perks speed it up." },
-  { t: "Totems", d: "Up to 5 per map. A dull totem can become a Hex later through perks like Undying." },
+  { t: "Healing", d: "A full heal takes 16 s with one survivor healing another. Med-kits and perks speed it up." },
+  { t: "Totems", d: "Up to 5 per map. Many Hexes don't start lit: a dull totem ignites mid-trial once the perk's condition is met (10.1.0 and 10.2.0)." },
   { t: "Endgame", d: "Gate: 20 s to open. Collapse: 120 s, slower while someone is hooked." },
-  { t: "Terror radius", d: "32 m by default. Some killers change it with their power (e.g. Krasue: 32 m in body form and 40 m in head form)." },
+  { t: "Terror radius", d: "Most killers have 32 m. At 24 m: Wraith (since 10/12/2026), Hag, Pig, Spirit, Ghost Face, Trickster, Onryō, Skull Merchant and Animatronic. At 40 m: Hillbilly, Blight, Mastermind and Ghoul. Huntress has 20 m, and some change it with their power (e.g. Krasue: 32 m in body form and 40 m in head form)." },
   { t: "Crows", d: "A survivor idle for too long gets crows that reveal their position: 80, 100 and 120 s (9.3.0)." },
 ];
 
 export const EFFECTS = [
-  { k: "se-exposed", t: "Exposed", d: "A basic hit downs you straight from healthy. When it shows up, don't let the killer get close: use the strongest resource in the area now.", fix: "No action removes it: it ends when its timer or source condition ends. If it comes from a Hex (e.g. Devour Hope, Haunted Ground), cleansing the lit totem removes it at once." },
+  { k: "se-exposed", t: "Exposed", d: "A basic hit downs you straight from healthy. When it shows up, don't let the killer get close: use the strongest resource in the area now.", fix: "No action removes it: it ends when its timer or source condition ends. If it comes from Hex: Devour Hope, cleansing the lit totem removes it at once. Beware of Hex: Haunted Ground: cleansing or blessing its totem is what makes everyone Exposed." },
   { k: "se-broken", t: "Broken", d: "You can't be healed until it ends. Stop looking for heals and do objectives; healing you is wasted time.", fix: "Ends when the timer runs out or the source goes away: remove the Animatronic's axe, cleanse the Plague's infection at a pool, cleanse the Hex applying it. Until then, don't waste time looking for heals." },
-  { k: "se-deepWound", t: "Deep Wound", d: "You must mend before the meter runs out or you go down. Mend away from the killer, but don't wait: running with a low meter is one step from the ground.", fix: "Mend: hold the action button alone, away from the killer. Mending doesn't heal, it only stops the meter; getting hit again also clears Deep Wound (and you go down or stay injured)." },
+  { k: "se-deepWound", t: "Deep Wound", d: "You must mend before the meter runs out or you go down. Mend away from the killer, but don't wait: running with a low meter is one step from the ground.", fix: "Mend: hold the action button alone, away from the killer. Mending doesn't heal, it only stops the meter; if you're hit again before finishing, you go down." },
   { k: "se-enduranceSurvivor", t: "Endurance", d: "Absorbs a hit that would down you and turns into Deep Wound. Using Endurance to protect a teammate is one of the strongest plays in the game." },
   { k: "se-haste", t: "Haste", d: "Extra speed for a while. Use it to reach a strong tile, not to run aimlessly in a straight line." },
   { k: "se-hindered", t: "Hindered", d: "Slower. If the killer makes you Hindered, chase around short obstacles; in the open you lose.", fix: "Ends over time; leave the area causing it (the Clown's gas, the killer's power) so it doesn't renew." },
@@ -143,7 +143,7 @@ export const KILLERS = {
     vs: ["In chase, don't repeat the loop path: the trap is usually in the grass you've already passed twice.", "Disarming a trap near a strong tile costs you a few seconds and him a whole walk.", "When caught, only try to escape with the killer far away: each attempt makes noise and teammates free you much faster."],
   },
   Wraith: {
-    with: ["Cloak far from the survivor: the bell is heard across the map, but its direction is vague from afar.", "Start uncloaking before reaching the tile: leaving invisibility gives a speed burst that catches whoever is still deciding on the pallet.", "Invisible, you see survivors on generators without being seen: use it to pick who to go for first."],
+    with: ["Cloak far from the survivor: the bell is heard up to 24 m away.", "Start uncloaking before reaching the tile: leaving invisibility gives a 1.1 s speed burst that catches whoever is still deciding on the pallet.", "Invisible, you see survivors on generators without being seen: use it to pick who to go for first."],
     vs: ["A flashlight on the cloaked Wraith forces him to uncloak and slows him for a moment.", "Heard the bell close and see no one? Look for the shimmer in the air and head to the nearest strong tile.", "When he uncloaks mid-loop, drop the pallet right away: he lost the burst."],
   },
   Hillbilly: {
@@ -259,8 +259,8 @@ export const KILLERS = {
     vs: ["When a guard detects you, he drops a standard and hunts you for a set time: run from the guard and the Knight until time runs out.", "Dropped pallets can become guard targets: don't count on them on a tile the Knight already marked.", "Stay away from the drawn patrol path: the guard follows that exact route."],
   },
   "Skull Merchant": {
-    with: ["Place drones rotating over generators and strong tiles: scanned survivors fill the Lock On meter.", "A full meter gives a Claw Trap: the survivor is injured, Broken and broadcasts their location.", "Recalling a drone grants Undetectable for 8 s: use it to approach someone on a generator."],
-    vs: ["Hacking a drone successfully disables it for 45 s; failing fills part of your meter: hack when you have time.", "After being scanned you're immune to other scans for a few seconds: cross the area during that window.", "With a Claw Trap your position is broadcast: don't stay near teammates on generators."],
+    with: ["Place drones rotating over generators and strong tiles: scanned survivors fill the Lock On meter.", "A full meter gives a Claw Trap: the survivor is injured, Broken and broadcasts their location.", "Recalling a drone grants Undetectable for 8 s: use it to approach someone on a generator. A disabled drone can no longer be recalled (10/12/2026)."],
+    vs: ["Hacking a drone takes at most 10 s and disables it for 20 s; failing fills part of your meter. That's short: hack only to cross the area right after.", "After being scanned you're immune to other scans for a few seconds: cross the area during that window.", "With a Claw Trap your position is broadcast: don't stay near teammates on generators."],
   },
   Singularity: {
     with: ["Biopods stick to vertical surfaces: spread them around generators to tag survivors with Slipstream without being near.", "A Slipstreamed survivor can get you teleporting next to them; Slipstream spreads to whoever is close.", "After a teleport you enter Overclock: you can't be stunned and break pallets/vault windows faster."],
@@ -286,8 +286,8 @@ export const KILLERS = {
   Krasue: { with: ["Body form has a 32 m terror radius; head form 40 m and a special vault.", "Regurgitate (body) fills the Leech meter; Intestinal Whip (head) fills part of it.", "Headlong Flight crosses the map fast."], vs: ["Eat Glowing Fungus to lower the Leech meter; getting hit cancels it.", "In head form she can't break pallets: use pallets.", "Mind the larger terror radius."] },
   First: { with: ["Vine Attack and Undergate give Worldbreaker tokens.", "In the Upside Down you cross the map fast.", "With Worldbreaker active, the attacks injure."], vs: ["Use the Grandfather Clocks to speed up the end of Worldbreaker.", "Leave the vine attack area.", "Keep away when he comes out of the Upside Down."] },
   Slasher: { with: ["Omnipresent Evil makes you invisible and Undetectable, but unable to see survivors.", "Jump Scare moves you to a pallet, wall or window and breaks/vaults it.", "Throwing Spikes injure and pin to walls."], vs: ["Mist reveals idle survivors; footprints reveal those who move.", "Watch for Jump Scare at pallets.", "A hook spike prevents healing beyond injured."] },
-  Judgment: { with: ["Control Divine Light longer to make the cast stronger.", "Hit survivors gain Heresy and lose generator progress on good skill checks.", "Exile or kill those with Heresy on their second hook."], vs: ["Repent at a Shrine of Judgment to lower Heresy.", "Free exiled teammates.", "Get out of Divine Light's path."] },
-  Terrifier: { with: ["Open the Bag of Toys and pick one of two toys.", "Toys injure healthy survivors and apply Torture to injured ones.", "A different Torture effect downs."], vs: ["Avoid taking two different Torture types.", "Bike Horn reveals and applies Oblivious.", "Taunting Terrified survivors gives Deadliness."] },
+  Judgment: { with: ["Control Divine Light longer to make the cast stronger. Zealous lasts only 30 s: use it right away.", "Hit survivors gain Heresy and lose generator progress on good skill checks.", "Exile or kill those with Heresy on their second hook."], vs: ["Repent at a Shrine of Judgment to lower Heresy.", "Free exiled teammates.", "Get out of Divine Light's path: after it the killer goes 8 s without the power."] },
+  Terrifier: { with: ["Open the Bag of Toys and pick one of two toys.", "Toys injure healthy survivors and apply Torture to injured ones.", "A different Torture effect downs."], vs: ["Avoid taking two different Torture types: since 10.3.2 Endurance blocks the damage, but not the Torture.", "Bike Horn reveals and applies Oblivious.", "Taunting Terrified survivors gives Deadliness."] },
 };
 
 export const MAPS_GENERAL = [
@@ -388,12 +388,15 @@ export const MAPS = [
 ];
 
 export const RECENT = [
+  { v: "10/12/2026", t: "Live balance (10.3.2a). Wraith: 24 m terror radius (was 32) and 1.1 s burst after uncloaking. Legion: Feral Frenzy at 5.6 m/s and 13 s recharge. Mastermind: Virulent Bound at 15 m/s and 0.75 s less cooldown per infection. Judgment: Zealous 30 s (was 60) and Divine Light cooldown 8 s. Skull Merchant: a hacked drone returns in 20 s (was 45), Hindered 3 s (was 6) and disabled drones can't be recalled." },
+  { v: "10.3.2", t: "Terrifier: Bag of Toys cooldown 8 s (was 10), maximum Deadliness 5, Flail hits several survivors and Endurance no longer prevents Torture. Duct Tape: 3 s (was 4)." },
   { v: "10.3.1", t: "Best Gift Ever: the flashlight effect now blinds the killer only when you pallet-stun them (it used to apply to any stun)." },
   { v: "24/11/2026", t: "The Chucky chapter left the store: the Good Guy stays only for those who owned him (the chapter had no map)." },
   { v: "10.3.0", t: "Monstrous Shrine flat at 200% regression (only at 24 m or more from the hook). Slippery Meat: unhooking others 65/70/75% faster. Mori split into 3 categories." },
   { v: "10.2.0", t: "Help Wanted and Dead Man's Switch changed; Ravenous hooks 4% faster per token." },
+  { v: "10.1.0", t: "Unhook: 10% Haste and Endurance for 10 s (was 15 s), now with Elusive for 10 s too, except once all generators are powered." },
   { v: "19/01/2026", t: "The HALLOWEEN chapter left the store: Shape and Laurie stay only for those who owned them, and the Lampkin Lane map (Haddonfield) was retired." },
-  { v: "9.3.0", t: "Anti-camp: 16 m zone, fills 1x/2x/4x over time. Unhook: 10% Haste and Endurance for 15 s. Tenacity: 30/40/50% Haste. Fewer pallets in several realms." },
+  { v: "9.3.0", t: "Anti-camp: 16 m zone, fills 1x/2x/4x over time. Unhook: 10% Haste and Endurance for 15 s (now 10 s). Tenacity: 30/40/50% Haste. Fewer pallets in several realms." },
   { v: "9.2.0", t: "Automatic dying-state recovery. Hex: Ruin 100/125/150%. Quick Gambit 40 s." },
   { v: "9.1.0", t: "All remaining survivors hooked at the same time are sacrificed. Fallen Refuge added." },
   { v: "9.0.0", t: "Auto Bloodweb after the first prestige. Daily rituals worth 5,000 BP." },

@@ -1,9 +1,9 @@
 // Aba "Informações Gerais": dicas práticas (nada de dica de tela de carregamento),
 // custo de Bloodpoints até P3, mapas, killers, survivors, efeitos e mudanças recentes.
-// Fontes conferidas em 02/12/2026: wiki oficial (deadbydaylight.wiki.gg), notas de patch
+// Fontes conferidas em 11/12/2026: wiki oficial (deadbydaylight.wiki.gg), notas de patch
 // oficiais (forums.bhvr.com) e os textos oficiais do jogo já usados pelo programa.
 
-export const GUIDE_DATE = "02/12/2026";
+export const GUIDE_DATE = "11/12/2026";
 
 // ── Bloodpoints até P3 ─────────────────────────────────────────────
 // Fixos (wiki oficial): nó de prestígio 20.000 BP; nós custam de 2.000 (comum) a 5.000 (ultra raro);
@@ -40,7 +40,7 @@ export const SURVIVOR = [
     { t: "Pense no próximo tile antes de soltar o atual", d: "O erro mais caro é largar um pallet sem saber para onde ir. Durante o loop olhe em volta e escolha o próximo lugar forte; só derrube o pallet quando o killer estiver comprometido a contornar." },
     { t: "Pallet derrubado cedo demais é pallet perdido", d: "Derrube quando o killer estiver perto o bastante para ser atordoado ou obrigado a quebrar. Pallet derrubado a 10 metros só faz você perder o recurso e o killer ganhar tempo para chutar." },
     { t: "Corra em linha reta só quando houver ganho", d: "Contra killer de 4,6 m/s você perde cerca de 0,6 m por segundo em linha reta. Só atravesse campo aberto quando a distância já for grande o bastante para chegar ao próximo tile." },
-    { t: "Sede de sangue (Bloodlust) é a sua deixa", d: "Após 15, 25 e 35 segundos de perseguição contínua o killer fica mais rápido. Se ele não te pegou até ~15 s, use pallet ou janela para resetar a sede de sangue em vez de arrastar o loop." },
+    { t: "Sede de sangue (Bloodlust) é a sua deixa", d: "Após 15, 25 e 35 segundos de perseguição contínua o killer fica mais rápido. Se ele não te pegou até ~15 s, faça ele quebrar um pallet (isso zera a sede de sangue) ou saia da visão dele em vez de arrastar o loop. Fora da perseguição ela cai 20% por segundo." },
     { t: "Mind game na janela: pare de olhar para trás quando ele chega", d: "Killer bom lê para onde a câmera do survivor aponta. Perto do vão da janela vire a câmera para frente e decida pelo som do terror radius e pelo vermelho da luz." },
     { t: "Use a Exaustão no momento certo", d: "Exaustão não recupera enquanto você corre. Ande ou fique parado (agachado conta) quando tiver espaço para recuperar Sprint Burst e similares." },
     { t: "Quebrar linha de visão vale mais que velocidade", d: "Se o killer perde você de vista, ele depende de marcas de arranhão e sangue. Vire atrás de paredes altas, agache logo depois da curva e mude de direção: muitos killers seguem a última direção vista." },
@@ -48,13 +48,13 @@ export const SURVIVOR = [
   { g: "Geradores e objetivos", icon: "generators", tips: [
     { t: "Gerador demora 90 s sozinho", d: "Com dois survivors não cai pela metade: cada um adiciona menos (penalidade de cooperação). Quatro no mesmo gerador é quase sempre desperdício: espalhe-se por geradores distantes um do outro." },
     { t: "Evite deixar os 3 últimos geradores juntos", d: "Se os geradores restantes ficam próximos, o killer defende os três ao mesmo tempo (3-gen) e a partida trava. Comece pelos geradores do meio e próximos uns dos outros, deixando os mais espalhados para o fim." },
-    { t: "Toque o gerador que o killer chutou", d: "Um toque rápido para a regressão. Se estiver seguro, encoste no gerador que ele acabou de chutar quando ele sair; isso também tira a pressão de perks de regressão que dependem do chute." },
+    { t: "Pare a regressão do gerador chutado", d: "Um toque rápido não basta mais: desde o patch 7.5.0 é preciso consertar 5% do gerador (uns 4,5 s sozinho) para a regressão parar. Volte nele quando o killer sair e fique até passar dos 5%." },
     { t: "Perdeu o teste de perícia? Saia se houver perigo", d: "O erro dá barulho e mostra notificação ao killer. Se ele está perto, é melhor largar o gerador e se esconder do que tentar terminar." },
     { t: "Totems: só quebre os que importam", d: "Há até 5 totems por mapa. Quebrar todos sem saber se há hex consome tempo que deveria ir para geradores. Priorize quando o killer está claramente usando um Hex ou quando você está sem o que fazer perto de um." },
   ]},
   { g: "Ganchos, cura e resgate", icon: "unhook", tips: [
-    { t: "Cada fase do gancho dura cerca de 60 s", d: "Não corra para salvar no primeiro segundo com o killer do lado: isso só entrega a troca. Espere ele se afastar ou o salvamento ficar seguro, mas antes do fim da fase." },
-    { t: "Salvamento com o killer perto: proteja o resgatado", d: "Ao salvar perto do killer, fique entre ele e quem saiu do gancho e aceite levar o hit. Depois do patch 9.3.0 quem sai do gancho ganha 10% de Haste e Endurance por 15 s: use isso para correr longe, não para curar ali." },
+    { t: "Cada fase do gancho dura 70 s", d: "Não corra para salvar no primeiro segundo com o killer do lado: isso só entrega a troca. Espere ele se afastar ou o salvamento ficar seguro, mas antes do fim da fase." },
+    { t: "Salvamento com o killer perto: proteja o resgatado", d: "Ao salvar perto do killer, fique entre ele e quem saiu do gancho e aceite levar o hit. Desde o patch 10.1.0 quem sai do gancho ganha 10% de Haste, Endurance e Elusive por 10 s (o Elusive não vale depois que todos os geradores estão prontos): use isso para correr longe, não para curar ali." },
     { t: "Curar nem sempre compensa", d: "Uma cura completa leva 16 s (sozinho, sem bônus). Contra killer que machuca de longe ou aplica efeito (Legion, Plague, Nemesis), muitas vezes é melhor jogar machucado e fazer gerador." },
     { t: "Não salve de gancho com o anti-camping quase cheio", d: "Se o killer está acampando, o medidor anti-camping enche e o survivor se solta sozinho. A partir do 9.3.0 ele enche 1x nos primeiros 10 s, 2x entre 10 e 20 s e 4x depois disso, dentro de 16 m do gancho." },
     { t: "Não deixe a recuperação no chão te prender", d: "Desde o 9.2.0 a recuperação no estado de morrendo é automática. Rasteje para longe do killer e para perto de colegas enquanto ela sobe." },
@@ -68,7 +68,7 @@ export const SURVIVOR = [
   { g: "Fim de partida", icon: "exit", tips: [
     { t: "Portão leva 20 s para abrir", d: "Comece a abrir quando o killer estiver longe ou em perseguição com outro. Não fique no meio do portão com o killer chegando: ele pode cancelar." },
     { t: "Colapso dura 120 s", d: "O tempo fica mais lento enquanto alguém está no gancho. Se há colegas em risco, use o tempo do colapso para salvar com o portão já aberto." },
-    { t: "Escotilha com duas pessoas vivas", d: "A escotilha só abre quando resta um survivor. Com dois vivos e geradores faltando, procure a escotilha (ela faz um vento audível) para saber onde ir quando ficar sozinho." },
+    { t: "Escotilha com duas pessoas vivas", d: "A escotilha só aparece, já aberta, quando resta um survivor: com dois vivos não adianta procurar. Siga nos geradores e, ao ficar sozinho, ande pelo mapa ouvindo o vento que ela faz. Se o killer fechar, uma chave (incomum ou melhor) abre de novo." },
     { t: "Saia: não fique provocando na saída", d: "Ficar no portão provocando dá chance de o killer pegar você com hit de longe ou poder. Pontos extras não valem a morte." },
   ]},
   { g: "Erros comuns", icon: "dying", tips: [
@@ -83,7 +83,7 @@ export const KILLER = [
     { t: "Defina os 3 geradores que você vai defender", d: "No início veja onde estão os geradores próximos entre si e deixe-os por último. Patrulhar 3 geradores juntos vence muitas partidas mesmo sem muitas quedas." },
     { t: "Chute gerador com intenção", d: "Chutar tira uma porcentagem e inicia a regressão, mas existe limite de chutes por gerador. Chute quando o gerador estiver alto e você não puder ficar; não perca tempo chutando gerador com pouco progresso." },
     { t: "Perseguição longa demais é derrota", d: "Se um survivor segura você por mais de 30-40 s num tile forte, quebre o pallet ou troque de alvo. Em média cada survivor faz um gerador inteiro a cada 90 s." },
-    { t: "Use a sede de sangue a seu favor", d: "Após 15, 25 e 35 s de perseguição você ganha velocidade. Ela some ao quebrar pallet, acertar ou ser atordoado: em loops curtos às vezes é melhor só contornar e deixar a sede de sangue subir." },
+    { t: "Use a sede de sangue a seu favor", d: "Após 15, 25 e 35 s de perseguição você ganha velocidade. Ela some ao quebrar pallet, acertar um golpe ou usar o poder: em loops curtos às vezes é melhor só contornar e deixar a sede de sangue subir." },
   ]},
   { g: "Perseguição", icon: "slash", tips: [
     { t: "Corte caminho: não siga, antecipe", d: "Survivor em loop corre em círculo. Ande para o lado que ele vai sair, não para onde ele está. Em tiles com janela, fique do lado que obriga ele a escolher." },
@@ -94,7 +94,7 @@ export const KILLER = [
   { g: "Ganchos e decisões", icon: "hook", tips: [
     { t: "Espalhar ganchos rende mais que matar um", d: "Ganchos em survivors diferentes deixam todos perto da morte e forçam salvamentos arriscados. Perks de Scourge Hook e de regressão também gostam de ganchos espalhados." },
     { t: "Não fique parado no gancho", d: "O anti-camping está ativo em 16 m do gancho e enche mais rápido quanto mais tempo você fica (9.3.0). Vá para geradores próximos e volte, ou procure quem veio salvar." },
-    { t: "Quem salvou geralmente está machucado ou perto", d: "Depois de um salvamento, quem salvou é o alvo mais fácil: o que saiu do gancho tem Haste e Endurance por 15 s." },
+    { t: "Quem salvou geralmente está machucado ou perto", d: "Depois de um salvamento, quem salvou é o alvo mais fácil: o que saiu do gancho tem Haste, Endurance e Elusive por 10 s (10.1.0)." },
     { t: "Gancho do porão é a última opção", d: "Levar ao porão é seguro contra salvamento, mas toma muito tempo de caminhada. Só compensa se estiver perto." },
   ]},
   { g: "Fim de partida", icon: "endgame", tips: [
@@ -109,24 +109,24 @@ export const KILLER = [
 
 // ── Números e mecânicas que ajudam ─────────────────────────────────
 export const NUMBERS = [
-  { t: "Velocidades", d: "Survivor correndo: 4,0 m/s. Killers: a maioria 4,6 m/s (115%); alguns 4,4 m/s (110%) e poucos 4,2 m/s. Agachado e andando é bem mais lento." },
-  { t: "Sede de sangue (Bloodlust)", d: "Níveis 1, 2 e 3 após 15, 25 e 35 s de perseguição contínua. Some ao acertar, quebrar pallet, ser atordoado ou perder a perseguição." },
-  { t: "Gerador", d: "90 s para um survivor sozinho, sem bônus. Gerador chutado regride até alguém tocar nele." },
-  { t: "Gancho", d: "3 ganchos matam (o terceiro mata direto). Cada fase dura cerca de 60 s. Anti-camping a 16 m (9.3.0): enche 1x de 0 a 10 s, 2x de 10 a 20 s e 4x depois." },
-  { t: "Saída de gancho", d: "Quem sai do gancho ganha 10% de Haste e Endurance por 15 s (9.3.0). Endurance aguenta um golpe que te derrubaria; depois disso fica Deep Wound." },
+  { t: "Velocidades", d: "Survivor correndo: 4,0 m/s. Killers: a maioria 4,6 m/s (115%); alguns 4,4 m/s (110%); a Nurse anda a 3,85 m/s e o Shape a 4,2 m/s no Stalker Mode. Agachado e andando é bem mais lento." },
+  { t: "Sede de sangue (Bloodlust)", d: "Níveis 1, 2 e 3 após 15, 25 e 35 s de perseguição contínua: +0,2 m/s em cada nível. Some na hora ao acertar um golpe, quebrar pallet ou usar o poder; ao perder a perseguição, cai 20% por segundo." },
+  { t: "Gerador", d: "90 s para um survivor sozinho, sem bônus. O chute tira 5% do progresso e começa a regressão, que só para quando um survivor conserta 5% (7.5.0). Cada gerador aguenta no máximo 8 regressões." },
+  { t: "Gancho", d: "3 ganchos matam (o terceiro mata direto). Cada fase dura 70 s (8.2.0). Anti-camping a 16 m (9.3.0): enche 1x de 0 a 10 s, 2x de 10 a 20 s e 4x depois." },
+  { t: "Saída de gancho", d: "Quem sai do gancho ganha 10% de Haste, Endurance e Elusive por 10 s (10.1.0; antes eram 15 s e sem Elusive). O Elusive não vale depois que todos os geradores estão prontos. Endurance aguenta um golpe que te derrubaria; depois disso fica Deep Wound." },
   { t: "Ganchos simultâneos", d: "Se todos os survivors restantes estão no gancho ao mesmo tempo, todos são sacrificados (9.1.0). Com dois vivos, se ambos erram a luta no gancho, o jogo pula para o sacrifício." },
-  { t: "Cura", d: "Uma cura completa leva 16 s sozinho. Kits médicos e perks aceleram." },
-  { t: "Totems", d: "Até 5 por mapa. Totem apagado (dull) pode virar Hex mais tarde por perks como Undying." },
+  { t: "Cura", d: "Uma cura completa leva 16 s com um survivor curando o outro. Kits médicos e perks aceleram." },
+  { t: "Totems", d: "Até 5 por mapa. Muitos Hex não começam acesos: um totem apagado (dull) acende no meio da partida quando a condição da perk acontece (10.1.0 e 10.2.0)." },
   { t: "Fim de partida", d: "Portão: 20 s para abrir. Colapso: 120 s, mais lento enquanto alguém está no gancho." },
-  { t: "Terror radius", d: "Padrão de 32 m. Alguns killers mudam isso no poder (ex.: Krasue no corpo 32 m e na cabeça 40 m)." },
+  { t: "Terror radius", d: "A maioria dos killers tem 32 m. Com 24 m: Wraith (desde 10/12/2026), Hag, Pig, Spirit, Ghost Face, Trickster, Onryō, Skull Merchant e Animatronic. Com 40 m: Hillbilly, Blight, Mastermind e Ghoul. Huntress tem 20 m, e alguns mudam no poder (ex.: Krasue no corpo 32 m e na cabeça 40 m)." },
   { t: "Corvos", d: "Survivor parado por muito tempo recebe corvos que revelam onde ele está: 80, 100 e 120 s (9.3.0)." },
 ];
 
 // ── Efeitos de status (o que fazer quando aparecem) ────────────────
 export const EFFECTS = [
-  { k: "se-exposed", t: "Exposed (Exposto)", d: "Um golpe normal derruba direto do estado saudável. Quando aparece, não deixe o killer chegar perto: use o recurso mais forte da área já.", fix: "Não há ação que remova: ele acaba quando termina o tempo ou a condição que o causou. Se vier de um Hex (ex.: Devour Hope, Haunted Ground), quebrar o totem aceso remove na hora." },
+  { k: "se-exposed", t: "Exposed (Exposto)", d: "Um golpe normal derruba direto do estado saudável. Quando aparece, não deixe o killer chegar perto: use o recurso mais forte da área já.", fix: "Não há ação que remova: ele acaba quando termina o tempo ou a condição que o causou. Se vier do Hex: Devour Hope, quebrar o totem aceso remove na hora. Cuidado com o Hex: Haunted Ground: é quebrar ou abençoar o totem dele que deixa todos Exposed." },
   { k: "se-broken", t: "Broken (Quebrado)", d: "Não pode ser curado até o efeito acabar. Pare de procurar cura e faça objetivo; cura em você é tempo perdido.", fix: "Acaba quando o tempo passa ou a causa some: tire o machado do Animatronic, limpe a infecção da Plague numa fonte, quebre o Hex que o aplica. Até lá, não perca tempo procurando cura." },
-  { k: "se-deepWound", t: "Deep Wound", d: "Precisa se remendar (mend) antes do medidor acabar, senão cai. Remende longe do killer, mas não espere: correr com o medidor baixo é como estar a um passo do chão.", fix: "Remende-se (mend): segure o botão de ação sozinho, longe do killer. Remendar não cura, só para o medidor; ser atingido de novo também tira o Deep Wound (e você cai ou fica machucado)." },
+  { k: "se-deepWound", t: "Deep Wound", d: "Precisa se remendar (mend) antes do medidor acabar, senão cai. Remende longe do killer, mas não espere: correr com o medidor baixo é como estar a um passo do chão.", fix: "Remende-se (mend): segure o botão de ação sozinho, longe do killer. Remendar não cura, só para o medidor; se for atingido de novo antes de terminar, você cai." },
   { k: "se-enduranceSurvivor", t: "Endurance (Resistência)", d: "Aguenta um golpe que te derrubaria e vira Deep Wound. Usar a Endurance para proteger colega é uma das jogadas mais fortes do jogo." },
   { k: "se-haste", t: "Haste", d: "Mais velocidade por um tempo. Use para chegar a um tile forte, não para correr em linha reta sem rumo." },
   { k: "se-hindered", t: "Hindered (Impedido)", d: "Mais lento. Se o killer te deixa Hindered, faça a perseguição em volta de obstáculos curtos; em campo aberto você perde.", fix: "Acaba com o tempo; saia da área que causa (gás do Clown, poder do killer) para não renovar o efeito." },
@@ -160,7 +160,7 @@ export const KILLERS = {
     vs: ["Na perseguição, não repita o caminho do loop: a armadilha costuma estar no trecho de grama por onde você já passou duas vezes.", "Desarmar uma armadilha perto de tile forte custa poucos segundos para você e uma caminhada inteira para ele.", "Preso, só tente sair com o killer longe: cada tentativa faz barulho e aliados soltam bem mais rápido."],
   },
   Wraith: {
-    with: ["Desapareça longe do survivor: o sino é ouvido no mapa, mas a direção fica vaga de longe.", "Comece a reaparecer antes de chegar ao tile: sair da invisibilidade dá um impulso de velocidade que pega quem ainda está decidindo o pallet.", "Invisível você vê os survivors em geradores sem ser visto: use para escolher quem pegar primeiro."],
+    with: ["Desapareça longe do survivor: o sino é ouvido a até 24 m.", "Comece a reaparecer antes de chegar ao tile: sair da invisibilidade dá um impulso de velocidade de 1,1 s que pega quem ainda está decidindo o pallet.", "Invisível você vê os survivors em geradores sem ser visto: use para escolher quem pegar primeiro."],
     vs: ["Lanterna no Wraith invisível força ele a reaparecer e o deixa lento por um instante.", "Ouviu o sino perto e não vê ninguém? Procure o brilho distorcido no ar e já vá para o tile forte mais próximo.", "Quando ele reaparece no meio do loop, derrube o pallet logo: ele perdeu o impulso."],
   },
   Hillbilly: {
@@ -276,8 +276,8 @@ export const KILLERS = {
     vs: ["Quando um guarda te detecta, ele deixa um estandarte no chão e te caça por um tempo fixo: fuja do guarda e do Knight até o tempo acabar.", "Pallets derrubados podem virar alvo do guarda: não conte com eles em tile que o Knight já marcou.", "Não fique perto do caminho de patrulha desenhado: o guarda segue exatamente aquele percurso."],
   },
   "Skull Merchant": {
-    with: ["Coloque drones girando sobre geradores e tiles fortes: survivors escaneados enchem o medidor de Lock On.", "Medidor cheio dá Claw Trap: o survivor fica machucado, Broken e transmite a localização.", "Recolher um drone dá Indetectável por 8 s: use para chegar perto de quem está em gerador."],
-    vs: ["Hackear um drone com sucesso o desliga por 45 s; falhar enche parte do seu medidor: hackeie quando tiver tempo.", "Depois de ser escaneado você fica imune a outros scans por alguns segundos: atravesse a área nesse intervalo.", "Com Claw Trap, sua posição é transmitida: não fique perto de aliados que estão em gerador."],
+    with: ["Coloque drones girando sobre geradores e tiles fortes: survivors escaneados enchem o medidor de Lock On.", "Medidor cheio dá Claw Trap: o survivor fica machucado, Broken e transmite a localização.", "Recolher um drone dá Indetectável por 8 s: use para chegar perto de quem está em gerador. Drone desligado não pode mais ser recolhido (10/12/2026)."],
+    vs: ["Hackear um drone leva no máximo 10 s e o desliga por 20 s; falhar enche parte do seu medidor. É pouco tempo: hackeie só para atravessar a área logo em seguida.", "Depois de ser escaneado você fica imune a outros scans por alguns segundos: atravesse a área nesse intervalo.", "Com Claw Trap, sua posição é transmitida: não fique perto de aliados que estão em gerador."],
   },
   Singularity: {
     with: ["Biopods grudam em superfícies verticais: espalhe-os em volta dos geradores para marcar survivors com Slipstream sem estar perto.", "Survivor com Slipstream pode receber teleporte seu ao lado; o Slipstream se espalha para quem está perto.", "Depois do teleporte você entra em Overclock: não pode ser atordoado e quebra pallets/pula janelas mais rápido."],
@@ -303,8 +303,8 @@ export const KILLERS = {
   Krasue: { with: ["Corpo tem terror radius de 32 m; cabeça de 40 m e vault especial.", "Regurgitate (corpo) enche o medidor de Leech; Intestinal Whip (cabeça) enche parte.", "Headlong Flight atravessa o mapa rápido."], vs: ["Coma Glowing Fungus para baixar o medidor de Leech; ser atingido cancela.", "Na forma cabeça ela não quebra pallets: use pallets.", "Atenção ao terror radius maior."] },
   First: { with: ["Vine Attack e Undergate dão tokens de Worldbreaker.", "No Upside Down você atravessa o mapa rápido.", "Com Worldbreaker ativo, os ataques machucam."], vs: ["Use os Grandfather Clocks para acelerar o fim do Worldbreaker.", "Saia da área do ataque de vinhas.", "Fique longe quando ele sai do Upside Down."] },
   Slasher: { with: ["Omnipresent Evil deixa invisível e Indetectável, mas sem ver survivors.", "Jump Scare move até um pallet, parede ou janela e quebra/pula.", "Throwing Spikes machucam e prendem em paredes."], vs: ["Névoa revela survivors parados; pegadas revelam quem anda.", "Atenção a Jump Scare em pallets.", "Spike do gancho impede cura além de machucado."] },
-  Judgment: { with: ["Controle a Divine Light por mais tempo para deixar o lançamento mais forte.", "Survivors atingidos ganham Heresy e perdem progresso no gerador em testes bons.", "Exile ou mate quem tem Heresy no segundo gancho."], vs: ["Repent num Shrine of Judgment para baixar a Heresy.", "Liberte aliados exilados.", "Saia do caminho da Divine Light."] },
-  Terrifier: { with: ["Abra a Bag of Toys e escolha entre dois brinquedos.", "Brinquedos machucam saudáveis e dão Torture em machucados.", "Um efeito de Torture diferente derruba."], vs: ["Evite levar dois tipos de Torture diferentes.", "Bike Horn revela e dá Oblivious.", "Taunt em survivors Terrified dá Deadliness."] },
+  Judgment: { with: ["Controle a Divine Light por mais tempo para deixar o lançamento mais forte. O Zealous dura só 30 s: use logo.", "Survivors atingidos ganham Heresy e perdem progresso no gerador em testes bons.", "Exile ou mate quem tem Heresy no segundo gancho."], vs: ["Repent num Shrine of Judgment para baixar a Heresy.", "Liberte aliados exilados.", "Saia do caminho da Divine Light: depois dela o killer fica 8 s sem o poder."] },
+  Terrifier: { with: ["Abra a Bag of Toys e escolha entre dois brinquedos.", "Brinquedos machucam saudáveis e dão Torture em machucados.", "Um efeito de Torture diferente derruba."], vs: ["Evite levar dois tipos de Torture diferentes: desde o 10.3.2 a Endurance segura o dano, mas não a Torture.", "Bike Horn revela e dá Oblivious.", "Taunt em survivors Terrified dá Deadliness."] },
 };
 
 // ── Mapas: reino → mapas, com dicas ────────────────────────────────
@@ -410,12 +410,15 @@ export const MAPS = [
 
 // ── Mudanças recentes que mudam o jeito de jogar ───────────────────
 export const RECENT = [
+  { v: "10/12/2026", t: "Balanceamento ao vivo (10.3.2a). Wraith: terror radius 24 m (era 32) e impulso de 1,1 s ao reaparecer. Legion: Feral Frenzy a 5,6 m/s e recarga de 13 s. Mastermind: Virulent Bound a 15 m/s e 0,75 s a menos de recarga por infecção. Judgment: Zealous 30 s (era 60) e recarga da Divine Light 8 s. Skull Merchant: drone hackeado volta em 20 s (era 45), Hindered 3 s (era 6) e drone desligado não pode ser recolhido." },
+  { v: "10.3.2", t: "Terrifier: recarga da Bag of Toys 8 s (era 10), Deadliness máxima 5, Flail acerta vários survivors e a Endurance não impede mais a Torture. Duct Tape: 3 s (era 4)." },
   { v: "10.3.1", t: "Best Gift Ever: o efeito da lanterna agora só cega o killer quando você o atordoa com um pallet (antes valia para qualquer atordoamento)." },
   { v: "24/11/2026", t: "Capítulo Chucky saiu da loja: o Good Guy fica só para quem já tinha (o capítulo não tinha mapa)." },
   { v: "10.3.0", t: "Monstrous Shrine fixo em 200% de regressão (só a 24 m ou mais do gancho). Slippery Meat: salvar outros 65/70/75% mais rápido. Mori em 3 categorias." },
   { v: "10.2.0", t: "Help Wanted e Dead Man's Switch alterados; Ravenous engancha 4% mais rápido por token." },
+  { v: "10.1.0", t: "Saída do gancho: 10% de Haste e Endurance por 10 s (eram 15 s) e agora também Elusive por 10 s, menos depois que todos os geradores estão prontos." },
   { v: "19/01/2026", t: "Capítulo HALLOWEEN saiu da loja: Shape e Laurie ficam só para quem já tinha, e o mapa Lampkin Lane (Haddonfield) foi aposentado." },
-  { v: "9.3.0", t: "Anti-camping: zona de 16 m, enche 1x/2x/4x conforme o tempo. Saída do gancho: 10% Haste e Endurance por 15 s. Tenacity: 30/40/50% de Haste. Menos pallets em vários reinos." },
+  { v: "9.3.0", t: "Anti-camping: zona de 16 m, enche 1x/2x/4x conforme o tempo. Saída do gancho: 10% Haste e Endurance por 15 s (hoje 10 s). Tenacity: 30/40/50% de Haste. Menos pallets em vários reinos." },
   { v: "9.2.0", t: "Recuperação no chão automática. Hex: Ruin 100/125/150%. Quick Gambit 40 s." },
   { v: "9.1.0", t: "Todos os restantes no gancho ao mesmo tempo são sacrificados. Fallen Refuge adicionado." },
   { v: "9.0.0", t: "Bloodweb automática após o primeiro prestígio. Missões diárias de 5.000 BP." },

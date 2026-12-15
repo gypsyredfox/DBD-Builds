@@ -1,7 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod ia;
-
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -11,18 +9,125 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 /// Build mostrada na mini janela (JSON preparado pela janela principal).
 struct MiniState(Mutex<String>);
 
-/// A IA opcional das versões antigas baixava 1,1 GB para esta pasta. Ela agora vem dentro do EXE: libera o espaço.
-fn limpar_ia_antiga(app: &tauri::AppHandle) {
-    if let Ok(d) = app.path().app_data_dir() {
-        let d = d.join("ia-local");
-        if d.is_dir() {
-            for f in ["model.gguf", "model.part", "llama.zip", "llama.part"] {
-                let _ = fs::remove_file(d.join(f));
-            }
-            let _ = fs::remove_dir_all(d.join("bin"));
-            let _ = fs::remove_dir(&d); // só sai se ficou vazia
+/* ───────────── IA local de texto (opcional): llama.cpp ao lado do programa ─────────────
+   Nada vem dentro do EXE. Se o usuário ligar a opção, baixa o llama-server (GitHub, ggml-org/llama.cpp)
+   e um modelo pequeno (Qwen2.5 1.5B, ~1,1 GB) para a pasta de dados do programa, e roda em 127.0.0.1.
+   Ele só reescreve em texto corrido o que o motor da IA já calculou. */
+struct LlmState(Mutex<Option<std::process::Child>>);
+const LLM_PORT: u16 = 8765;
+const LLM_MODEL_URL: &str = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf";
+
+fn llm_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("ia-local");
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d)
+}
+fn llm_server_exe(dir: &PathBuf) -> Option<PathBuf> {
+    fn walk(p: &PathBuf, depth: u32) -> Option<PathBuf> {
+        let rd = fs::read_dir(p).ok()?;
+        for e in rd.flatten() {
+            let q = e.path();
+            if q.is_file() && q.file_name().map(|n| n.eq_ignore_ascii_case("llama-server.exe")).unwrap_or(false) { return Some(q); }
+            if q.is_dir() && depth < 3 { if let Some(f) = walk(&q, depth + 1) { return Some(f); } }
         }
+        None
     }
+    walk(&dir.join("bin"), 0)
+}
+fn download_to(app: &tauri::AppHandle, url: &str, dst: &PathBuf, stage: &str) -> Result<(), String> {
+    use std::io::{Read, Write};
+    let agent = ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(30)).build();
+    let resp = agent.get(url).set("User-Agent", "DBDBuilds").call().map_err(|e| format!("download falhou: {e}"))?;
+    let total: u64 = resp.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let tmp = dst.with_extension("part");
+    let mut out = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    let mut rd = resp.into_reader();
+    let mut buf = vec![0u8; 1 << 16];
+    let (mut done, mut last) = (0u64, 0u64);
+    loop {
+        let n = rd.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 { break; }
+        out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+        done += n as u64;
+        if done - last > 4 << 20 { last = done; let _ = app.emit("llm-progress", serde_json::json!({ "stage": stage, "done": done, "total": total })); }
+    }
+    drop(out);
+    if total > 0 && done < total { return Err("download incompleto".into()); }
+    fs::rename(&tmp, dst).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn llm_status(app: tauri::AppHandle, state: tauri::State<LlmState>) -> Result<serde_json::Value, String> {
+    let d = llm_dir(&app)?;
+    let running = state.0.lock().map(|mut c| match c.as_mut() { Some(ch) => ch.try_wait().ok().flatten().is_none(), None => false }).unwrap_or(false);
+    Ok(serde_json::json!({ "server": llm_server_exe(&d).is_some(), "model": d.join("model.gguf").exists(), "running": running, "dir": d.to_string_lossy() }))
+}
+
+#[tauri::command]
+async fn llm_install(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let d = llm_dir(&app)?;
+        if llm_server_exe(&d).is_none() {
+            let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(60)).build();
+            let rel: serde_json::Value = agent.get("https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10").set("User-Agent", "DBDBuilds")
+                .call().map_err(|e| format!("não achei o llama.cpp: {e}"))?.into_string().map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))?;
+            let mut url: Option<String> = None;
+            for r in rel.as_array().cloned().unwrap_or_default() {
+                for a in r["assets"].as_array().cloned().unwrap_or_default() {
+                    let n = a["name"].as_str().unwrap_or("");
+                    if n.starts_with("llama-b") && n.ends_with("-bin-win-cpu-x64.zip") { url = a["browser_download_url"].as_str().map(String::from); break; }
+                }
+                if url.is_some() { break; }
+            }
+            let url: String = url.ok_or_else(|| "não achei a versão do llama.cpp para Windows".to_string())?;
+            let zip = d.join("llama.zip");
+            download_to(&app, &url, &zip, "programa")?;
+            let bin = d.join("bin");
+            let _ = fs::create_dir_all(&bin);
+            let mut cmd = std::process::Command::new("tar");
+            cmd.args(["-xf", &zip.to_string_lossy(), "-C", &bin.to_string_lossy()]);
+            #[cfg(windows)]
+            { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
+            let st = cmd.status().map_err(|e| format!("não consegui extrair: {e}"))?;
+            if !st.success() { return Err("não consegui extrair o llama.cpp".into()); }
+            let _ = fs::remove_file(&zip);
+        }
+        let model = d.join("model.gguf");
+        if !model.exists() { download_to(&app, LLM_MODEL_URL, &model, "modelo")?; }
+        let _ = app.emit("llm-progress", serde_json::json!({ "stage": "pronto", "done": 1, "total": 1 }));
+        Ok(())
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn llm_start(app: tauri::AppHandle, state: tauri::State<LlmState>) -> Result<(), String> {
+    let d = llm_dir(&app)?;
+    let exe = llm_server_exe(&d).ok_or("a IA local não está instalada")?;
+    let mut g = state.0.lock().map_err(|e| e.to_string())?;
+    if let Some(ch) = g.as_mut() { if ch.try_wait().ok().flatten().is_none() { return Ok(()); } }
+    let threads = std::thread::available_parallelism().map(|n| (n.get() / 2).max(2)).unwrap_or(4);
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(["-m", &d.join("model.gguf").to_string_lossy(), "--host", "127.0.0.1", "--port", &LLM_PORT.to_string(), "-c", "4096", "-t", &threads.to_string()]);
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
+    *g = Some(cmd.spawn().map_err(|e| format!("não consegui iniciar a IA local: {e}"))?);
+    Ok(())
+}
+
+#[tauri::command]
+fn llm_stop(state: tauri::State<LlmState>) -> Result<(), String> {
+    if let Some(mut ch) = state.0.lock().map_err(|e| e.to_string())?.take() { let _ = ch.kill(); }
+    Ok(())
+}
+
+#[tauri::command]
+async fn llm_chat(body: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(180)).build();
+        let r = agent.post(&format!("http://127.0.0.1:{LLM_PORT}/v1/chat/completions")).set("Content-Type", "application/json")
+            .send_string(&body).map_err(|e| format!("a IA local não respondeu: {e}"))?;
+        r.into_string().map_err(|e| e.to_string())
+    }).await.map_err(|e| e.to_string())?
 }
 
 /// Onde ficam os perfis salvos. DBDB_DATA_DIR troca o local (testes isolados).
@@ -437,12 +542,7 @@ fn reveal_backup(app: tauri::AppHandle, path: String) -> Result<(), String> {
 
 /* ───────────── atualização do programa (GitHub Releases) ───────────── */
 const REPO: &str = "gypsyredfox/DBD-Builds";
-/// Programa sem o modelo da IA: é o que as atualizações baixam (pequeno). O modelo que já está neste EXE é reaproveitado.
 const ASSET: &str = "DBD-Builds.exe";
-/// Programa completo, com o modelo da IA dentro.
-const ASSET_IA: &str = "DBD-Builds-com-IA.exe";
-/// Teto de download: protege o disco de um arquivo errado.
-const MAX_EXE: u64 = 1_000_000_000;
 
 fn ver_parts(s: &str) -> Vec<u64> {
     s.trim().trim_start_matches('v').split('.').map(|p| p.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0)).collect()
@@ -468,7 +568,6 @@ struct Release {
     exe_url: String,
     sha_url: String,
     size: u64,
-    ia_url: Option<String>,
 }
 
 fn latest_release() -> Result<Release, String> {
@@ -489,8 +588,7 @@ fn latest_release() -> Result<Release, String> {
     if !exe_url.starts_with(&prefix) || !sha_url.starts_with(&prefix) {
         return Err("endereço de download inesperado".into());
     }
-    let ia_url = find(ASSET_IA).and_then(|a| a["browser_download_url"].as_str().map(String::from)).filter(|u| u.starts_with(&prefix));
-    Ok(Release { tag, notes: v["body"].as_str().unwrap_or("").to_string(), exe_url, sha_url, size: exe["size"].as_u64().unwrap_or(0), ia_url })
+    Ok(Release { tag, notes: v["body"].as_str().unwrap_or("").to_string(), exe_url, sha_url, size: exe["size"].as_u64().unwrap_or(0) })
 }
 
 #[tauri::command]
@@ -515,124 +613,74 @@ fn hidden(cmd: &mut std::process::Command) -> &mut std::process::Command {
     cmd.creation_flags(0x0800_0000) // CREATE_NO_WINDOW
 }
 
-/// SHA-256 de cada arquivo da versão: primeira linha = programa; "DBD-Builds-com-IA.exe" = completo.
-fn somas(txt: &str) -> Result<(String, Option<String>), String> {
-    let hex = |l: &str| l.split_whitespace().next().map(|h| h.to_ascii_lowercase()).filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()));
-    let prog = txt.lines().next().and_then(hex).ok_or("arquivo de conferência inválido")?;
-    Ok((prog, txt.lines().find(|l| l.ends_with(ASSET_IA)).and_then(hex)))
-}
-fn soma_arquivo(p: &std::path::Path) -> Result<String, String> {
-    use sha2::{Digest, Sha256};
-    let mut h = Sha256::new();
-    std::io::copy(&mut fs::File::open(p).map_err(|e| e.to_string())?, &mut h).map_err(|e| e.to_string())?;
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
-}
-/// Baixa um EXE para `dst`, avisando o progresso em "app-update-progress".
-fn baixar_exe(app: &tauri::AppHandle, url: &str, dst: &std::path::Path, tamanho: u64) -> Result<(), String> {
-    use std::io::{Read, Write};
-    // sem limite de tempo total (conexão lenta), só por conexão e por leitura
-    let dl = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(20))
-        .timeout_read(std::time::Duration::from_secs(60))
-        .user_agent("Mozilla/5.0 (DBDBuilds personal build planner)")
-        .build();
-    let resp = dl.get(url).call().map_err(|e| e.to_string())?;
-    let total: u64 = resp.header("Content-Length").and_then(|s| s.parse().ok()).unwrap_or(tamanho);
-    let mut rd = resp.into_reader().take(MAX_EXE);
-    let mut out = fs::File::create(dst).map_err(|e| format!("não consegui gravar na pasta do programa: {e}"))?;
-    let (mut got, mut last, mut buf) = (0u64, 0u64, vec![0u8; 64 * 1024]);
-    loop {
-        let n = rd.read(&mut buf).map_err(|e| e.to_string())?;
-        if n == 0 {
-            break;
-        }
-        out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
-        got += n as u64;
-        if got - last > 256 * 1024 || got == total {
-            last = got;
-            let _ = app.emit("app-update-progress", serde_json::json!({ "got": got, "total": total }));
-        }
-    }
-    out.flush().map_err(|e| e.to_string())
-}
-/// Troca o EXE em uso pelo novo (já conferido) e abre o novo.
-fn trocar_exe(exe: &std::path::Path, newf: &std::path::Path) -> Result<(), String> {
-    let oldf = exe.with_extension("exe.old");
-    let _ = fs::remove_file(&oldf);
-    fs::rename(exe, &oldf).map_err(|e| { let _ = fs::remove_file(newf); format!("não consegui trocar o programa: {e}") })?;
-    if let Err(e) = fs::rename(newf, exe) {
-        let _ = fs::rename(&oldf, exe);
-        return Err(format!("não consegui trocar o programa: {e}"));
-    }
-    let pid = std::process::id().to_string();
-    if let Err(e) = std::process::Command::new(exe).args(["--updated", &pid]).spawn() {
-        let _ = fs::remove_file(exe);
-        let _ = fs::rename(&oldf, exe);
-        return Err(format!("não consegui reiniciar: {e}"));
-    }
-    Ok(())
-}
-const CORROMPIDO: &str = "o arquivo baixado não confere (download corrompido). Tente de novo.";
-
-/// Atualiza: baixa só o programa (pequeno), confere o SHA-256, cola nele o modelo da IA que já está neste EXE, troca e reinicia.
-/// Se a versão nova usa outro modelo, baixa o EXE completo.
+/// Baixa o EXE novo, confere o SHA-256, troca o arquivo e reinicia.
 #[tauri::command]
 async fn app_update_install(app: tauri::AppHandle) -> Result<(), String> {
     let app2 = app.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        use sha2::{Digest, Sha256};
+        use std::io::{Read, Write};
         let rel = latest_release()?;
         if !ver_newer(&rel.tag, &current_version()) {
             return Err("já está na versão mais nova".into());
         }
-        if let Some(ia) = app2.try_state::<ia::Ia>() {
-            ia.desligar();
+        let want = agent().get(&rel.sha_url).call().map_err(|e| e.to_string())?.into_string().map_err(|e| e.to_string())?;
+        let want: String = want.trim().chars().take(64).collect::<String>().to_ascii_lowercase();
+        if want.len() != 64 || !want.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err("arquivo de conferência inválido".into());
         }
-        let (sha, sha_ia) = somas(&agent().get(&rel.sha_url).call().map_err(|e| e.to_string())?.into_string().map_err(|e| e.to_string())?)?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let newf = exe.with_extension("exe.new");
-        let confere = |quer: &str| -> Result<(), String> {
-            if soma_arquivo(&newf)? == quer { Ok(()) } else { let _ = fs::remove_file(&newf); Err(CORROMPIDO.into()) }
-        };
-        baixar_exe(&app2, &rel.exe_url, &newf, rel.size)?;
-        confere(&sha)?;
-        if ia::cerebro(&exe).is_some() {
-            if let Some(quer) = &sha_ia {
-                ia::transplantar(&exe, &newf)?;
-                if soma_arquivo(&newf)? != *quer {
-                    // o modelo mudou nesta versão: baixa o completo
-                    let url = rel.ia_url.as_ref().ok_or("a versão nova não tem o EXE completo")?;
-                    baixar_exe(&app2, url, &newf, 0)?;
-                    confere(quer)?;
-                }
-            } else {
-                ia::transplantar(&exe, &newf)?;
+        let oldf = exe.with_extension("exe.old");
+        // sem limite de tempo total (conexão lenta), só por conexão e por leitura
+        let dl = ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(20))
+            .timeout_read(std::time::Duration::from_secs(60))
+            .user_agent("Mozilla/5.0 (DBDBuilds personal build planner)")
+            .build();
+        let resp = dl.get(&rel.exe_url).call().map_err(|e| e.to_string())?;
+        let total: u64 = resp.header("Content-Length").and_then(|s| s.parse().ok()).unwrap_or(rel.size);
+        let mut rd = resp.into_reader().take(200 * 1024 * 1024);
+        let mut out = fs::File::create(&newf).map_err(|e| format!("não consegui gravar na pasta do programa: {e}"))?;
+        let mut hasher = Sha256::new();
+        let (mut got, mut last, mut buf) = (0u64, 0u64, vec![0u8; 64 * 1024]);
+        let mut head = Vec::new();
+        loop {
+            let n = rd.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            if head.len() < 2 {
+                head.extend_from_slice(&buf[..n.min(2)]);
+            }
+            hasher.update(&buf[..n]);
+            out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            got += n as u64;
+            if got - last > 256 * 1024 || got == total {
+                last = got;
+                let _ = app2.emit("app-update-progress", serde_json::json!({ "got": got, "total": total }));
             }
         }
-        trocar_exe(&exe, &newf)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    app.exit(0);
-    Ok(())
-}
-
-/// Quem veio de uma versão sem a IA dentro: baixa o EXE completo desta versão uma única vez e troca. Continua um arquivo só.
-#[tauri::command]
-async fn ia_completar(app: tauri::AppHandle) -> Result<(), String> {
-    let app2 = app.clone();
-    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let rel = latest_release()?;
-        let url = rel.ia_url.as_ref().ok_or("a versão completa ainda não está no GitHub")?;
-        let (_, sha) = somas(&agent().get(&rel.sha_url).call().map_err(|e| e.to_string())?.into_string().map_err(|e| e.to_string())?)?;
-        let sha = sha.ok_or("a versão nova não tem a conferência do EXE completo")?;
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let newf = exe.with_extension("exe.new");
-        baixar_exe(&app2, url, &newf, 0)?;
-        if soma_arquivo(&newf)? != sha {
+        out.flush().map_err(|e| e.to_string())?;
+        drop(out);
+        let hash: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        if hash != want || !head.starts_with(b"MZ") || got < 1024 * 1024 {
             let _ = fs::remove_file(&newf);
-            return Err(CORROMPIDO.into());
+            return Err("o arquivo baixado não confere (download corrompido). Tente de novo.".into());
         }
-        trocar_exe(&exe, &newf)
+        let _ = fs::remove_file(&oldf);
+        fs::rename(&exe, &oldf).map_err(|e| { let _ = fs::remove_file(&newf); format!("não consegui trocar o programa: {e}") })?;
+        if let Err(e) = fs::rename(&newf, &exe) {
+            let _ = fs::rename(&oldf, &exe);
+            return Err(format!("não consegui trocar o programa: {e}"));
+        }
+        let pid = std::process::id().to_string();
+        if let Err(e) = std::process::Command::new(&exe).args(["--updated", &pid]).spawn() {
+            let _ = fs::remove_file(&exe);
+            let _ = fs::rename(&oldf, &exe);
+            return Err(format!("não consegui reiniciar: {e}"));
+        }
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -662,7 +710,51 @@ fn after_update() {
     if let Ok(exe) = std::env::current_exe() {
         let _ = fs::remove_file(exe.with_extension("exe.old"));
         let _ = fs::remove_file(exe.with_extension("exe.new"));
+        let _ = tirar_modelo(&exe);
     }
+}
+
+/// Onde começa o modelo de IA que a 1.9.0 colava no fim do EXE: [programa][zeros][modelo][rodapé de 64 bytes].
+fn inicio_do_modelo(f: &mut fs::File) -> Option<u64> {
+    use std::io::{Read, Seek, SeekFrom};
+    let total = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(total.checked_sub(64)?)).ok()?;
+    let mut r = [0u8; 64];
+    f.read_exact(&mut r).ok()?;
+    if &r[..8] != b"DBDBIA01" {
+        return None;
+    }
+    let inicio = (total - 64).checked_sub(u64::from_le_bytes(r[8..16].try_into().ok()?))?;
+    (inicio > 1024 * 1024 && inicio < total - 64).then_some(inicio)
+}
+
+/// Quem atualiza da 1.9.0 traz o modelo junto no arquivo. Ele não é mais usado: o programa fica só com a parte dele.
+/// O EXE em uso vira ".exe.old" e é apagado na próxima vez que o programa abrir.
+fn tirar_modelo(exe: &std::path::Path) -> std::io::Result<bool> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = fs::File::open(exe)?;
+    let Some(inicio) = inicio_do_modelo(&mut f) else { return Ok(false) };
+    let (newf, oldf) = (exe.with_extension("exe.new"), exe.with_extension("exe.old"));
+    f.seek(SeekFrom::Start(0))?;
+    let copia = fs::File::create(&newf).and_then(|mut out| {
+        let n = std::io::copy(&mut (&mut f).take(inicio), &mut out)?;
+        out.sync_all()?;
+        Ok(n)
+    });
+    drop(f);
+    if !matches!(copia, Ok(n) if n == inicio) {
+        let _ = fs::remove_file(&newf);
+        return Ok(false);
+    }
+    if let Err(e) = fs::rename(exe, &oldf) {
+        let _ = fs::remove_file(&newf);
+        return Err(e);
+    }
+    if let Err(e) = fs::rename(&newf, exe) {
+        let _ = fs::rename(&oldf, exe);
+        return Err(e);
+    }
+    Ok(true)
 }
 
 #[tauri::command]
@@ -678,10 +770,6 @@ fn open_url(url: String) -> Result<(), String> {
 }
 
 fn main() {
-    // segunda cópia, sem janela, que só roda o modelo da IA
-    if std::env::args().nth(1).as_deref() == Some("--ia-motor") {
-        ia::rodar_motor();
-    }
     after_update();
     let mut builder = tauri::Builder::default();
     if std::env::var("DBDB_ALLOW_SECOND_INSTANCE").as_deref() != Ok("1") {
@@ -704,7 +792,7 @@ fn main() {
                 .build(),
         )
         .manage(MiniState(Mutex::new(String::new())))
-        .manage(ia::Ia::default())
+        .manage(LlmState(Mutex::new(None)))
         .on_window_event(|w, e| {
             // fechar a janela principal também fecha a mini janela (para o programa sair de verdade)
             if w.label() == "main" {
@@ -712,8 +800,8 @@ fn main() {
                     if let Some(m) = w.app_handle().get_webview_window("mini") {
                         let _ = m.destroy();
                     }
-                    if let Some(ia) = w.app_handle().try_state::<ia::Ia>() {
-                        ia.desligar();
+                    if let Some(st) = w.app_handle().try_state::<LlmState>() {
+                        if let Ok(mut g) = st.0.lock() { if let Some(mut ch) = g.take() { let _ = ch.kill(); } }
                     }
                 }
             }
@@ -723,10 +811,9 @@ fn main() {
                 let _ = main.show();
                 let _ = main.set_focus();
             }
-            limpar_ia_antiga(app.handle());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_data, save_data, data_location, open_url, fetch_text, fetch_image, load_extra, save_extra, save_backup, reveal_backup, save_png, save_png_as, image_folder, reset_image_folder, save_profile_as, auto_backup, open_mini, update_mini, mini_data, mini_open, set_zoom, set_hotkey, app_update_check, app_update_install, app_version, ia::ia_estado, ia::ia_gerar, ia::ia_parar, ia_completar])
+        .invoke_handler(tauri::generate_handler![load_data, save_data, data_location, open_url, fetch_text, fetch_image, load_extra, save_extra, save_backup, reveal_backup, save_png, save_png_as, image_folder, reset_image_folder, save_profile_as, auto_backup, open_mini, update_mini, mini_data, mini_open, set_zoom, set_hotkey, app_update_check, app_update_install, app_version, llm_status, llm_install, llm_start, llm_stop, llm_chat])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar o DBD Builds");
 }

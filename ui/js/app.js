@@ -13,7 +13,6 @@ import WCHARS from "./chars.js";
 import MAPINFO from "./mapinfo.js";
 import { I18N, tr, translateDom, watch, missing, untranslated } from "./i18n.js";
 import { createAI } from "./ai.js";
-import { consulta, mensagens, limpo, formata, paraMotor, responder } from "./ia_viva.js";
 import { createVision } from "./vision.js";
 import { readText, readDigits } from "./ocr.js";
 import { noFlavor } from "./extras.js";
@@ -2938,7 +2937,7 @@ function aiPanel() {
     <div class="ai-log" id="ailog" aria-live="polite"></div>
     <form class="ai-form" id="aiform"><div class="ai-att" id="aiatt" hidden></div><button class="ai-pic" type="button" data-ai-pic title="Enviar imagem: print do jogo, loadout, placar ou um ícone. Também dá para colar (Ctrl+V) ou arrastar a imagem aqui." aria-label="Enviar imagem">${IMGICON}</button><input type="file" id="aifile" accept="image/*" multiple hidden><textarea id="aiin" rows="2" placeholder="Pergunte ou cole um print (Ctrl+V): melhor build anti gen, o que faz Lithe, que perks são essas..." spellcheck="false"></textarea><button class="ai-send" type="submit">Enviar</button></form>`;
   document.body.appendChild(el);
-  el.addEventListener("submit", (e) => { e.preventDefault(); const b = el.querySelector(".ai-send"); if (b && b.dataset.parar) { if (invoke) invoke("ia_parar"); return; } aiSend(); });
+  el.addEventListener("submit", (e) => { e.preventDefault(); aiSend(); });
   // imagem: botão, colar e arrastar
   const fileIn = el.querySelector("#aifile");
   fileIn.addEventListener("change", async () => { const fs = [...(fileIn.files || [])]; fileIn.value = ""; for (const f of fs) await aiAttach(f); });
@@ -2959,7 +2958,7 @@ function aiPanel() {
   });
   el.addEventListener("mousedown", aiRegionStart);
   el.querySelector("#aiin").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const b = el.querySelector(".ai-send"); if (!(b && b.dataset.parar)) aiSend(); }
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); aiSend(); }
     if (e.key === "Escape") { e.stopPropagation(); closeAI(); }
     e.stopPropagation(); // atalhos do programa não disparam enquanto digita
   });
@@ -2970,7 +2969,6 @@ function aiPanel() {
     if (t.closest("[data-ai-pic]")) return el.querySelector("#aifile").click();
     if (t.closest("[data-ai-unatt]")) return aiAttachClear();
     if (t.closest("[data-ai-opts]")) return aiOptions();
-    if (t.closest("[data-ai-completar]")) return iaCompletar();
     const inp = el.querySelector("#aiin");
     const ed = t.closest("[data-ai-edit]");
     if (ed) { inp.value = ed.dataset.aiEdit; inp.focus(); return; }
@@ -2984,6 +2982,8 @@ function aiPanel() {
     if (im) return aiAnswerImage(+im.dataset.aiImg);
     const fb = t.closest("[data-ai-fb]");
     if (fb) { const [i, v] = fb.dataset.aiFb.split(":").map(Number); return aiFeedback(i, v); }
+    const lm = t.closest("[data-ai-llm]");
+    if (lm) return aiLocalRewrite(+lm.dataset.aiLlm);
     const help = t.closest("[data-help]");
     if (help) return; // o "?" é tratado pelo clique global
     const say = t.closest("[data-ai-say]");
@@ -3003,29 +3003,16 @@ function aiRenderLog() {
   if (!log) return;
   const hh = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
   let lastU = -1; st.msgs.forEach((m, i) => { if (m.who === "u" && m.text) lastU = i; });
-  const tools = (m, i) => /data-ai-wait/.test(m.html || "") ? "" : `<div class="ai-tools"><button data-ai-copy="${i}" title="Copiar o texto da resposta">Copiar</button>${m.build ? `<button data-ai-img="${i}" title="Gerar a imagem desta build">Imagem</button>` : ""}<span class="sp"></span><button class="${m.fb === 1 ? "on" : ""}" data-ai-fb="${i}:1" title="Resposta útil">Útil</button><button class="${m.fb === -1 ? "on bad" : ""}" data-ai-fb="${i}:-1" title="Resposta errada ou fraca: vira caso de teste">Não útil</button></div>`;
+  const llmOn = !!(store.prefs && store.prefs.aiLlm);
+  const tools = (m, i) => /data-ai-wait/.test(m.html || "") ? "" : `<div class="ai-tools"><button data-ai-copy="${i}" title="Copiar o texto da resposta">Copiar</button>${m.build ? `<button data-ai-img="${i}" title="Gerar a imagem desta build">Imagem</button>` : ""}${llmOn ? `<button data-ai-llm="${i}" title="Reescrever em texto corrido com a IA local">Texto corrido</button>` : ""}<span class="sp"></span><button class="${m.fb === 1 ? "on" : ""}" data-ai-fb="${i}:1" title="Resposta útil">Útil</button><button class="${m.fb === -1 ? "on bad" : ""}" data-ai-fb="${i}:-1" title="Resposta errada ou fraca: vira caso de teste">Não útil</button></div>`;
   const body = st.msgs.length ? st.msgs.map((m, i) => m.who === "u"
     ? `<div class="ai-msg u">${m.img ? `<img class="ai-uimg" src="${esc(m.img)}" alt="Imagem enviada">` : ""}${(m.imgs || []).map((x) => `<img class="ai-uimg" src="${esc(x)}" alt="Imagem enviada">`).join("")}${esc(m.text)}${i === lastU ? `<button class="ai-uedit" data-ai-uedit="${i}" title="Editar e enviar de novo">Editar</button>` : ""}<span class="ai-time">${hh(m.t)}</span></div>`
     : `<div class="ai-msg a" data-mi="${i}">${noFlavor(m.html).replace(/data-ai-make="1"/g, `data-ai-make="${i}"`)}${tools(m, i)}<span class="ai-time">${hh(m.t)}</span></div>`).join("")
-    : `<div class="ai-msg a">${IA.estado && IA.estado.cerebro && store.prefs.aiViva !== false ? `<p>Oi! Sou a IA do DBD Builds. Rodo aqui no seu computador, sem internet, e conheço os dados oficiais do jogo: perks, killers, add-ons, itens, oferendas, mapas e as últimas mudanças.</p><p>Pode perguntar do seu jeito: o que uma perk faz, qual build usar, como jogar contra um killer, ou mande um print de perks para eu dizer quais são.</p>` : aiEngine().greet()}</div>${iaFaltaHtml()}`;
+    : `<div class="ai-msg a">${aiEngine().greet()}</div>`;
   log.innerHTML = body;
   log.scrollTop = log.scrollHeight;
 }
-// quem atualizou de uma versão sem a IA dentro: o programa precisa se completar uma vez (continua um arquivo só)
-function iaFaltaHtml() {
-  const e = IA.estado;
-  if (!e || !e.motor || e.cerebro || !e.processador) return e && e.motor && !e.processador ? `<p class="ai-mut">A IA de conversa precisa de um processador com AVX2 (quase todos desde 2015). Neste computador uso as respostas do motor de dados.</p>` : "";
-  return `<div class="ai-msg a"><p><b>A IA de conversa vem dentro do programa a partir desta versão.</b> Para ela funcionar, o programa precisa baixar a versão completa uma única vez (cerca de 300 MB). Continua sendo um arquivo só, e depois as atualizações voltam a ser pequenas.</p><div class="ai-acts"><button class="ai-btn" data-ai-completar>Baixar a versão completa</button></div><p class="ai-mut" id="iacompl"></p></div>`;
-}
-async function iaCompletar() {
-  const b = document.querySelector("[data-ai-completar]"), m = document.getElementById("iacompl");
-  if (b) b.disabled = true;
-  const un = tauri && tauri.event ? await tauri.event.listen("app-update-progress", (ev) => { const p = ev.payload || {}; if (m) m.textContent = `Baixando: ${Math.round((p.got || 0) / 1048576)} MB${p.total ? " de " + Math.round(p.total / 1048576) + " MB" : ""}`; }) : null;
-  try { await invoke("ia_completar"); } catch (e) { if (m) m.textContent = "Não consegui: " + e; if (b) b.disabled = false; }
-  if (un) un();
-}
-async function openAI() {
-  await iaEstadoAtual();
+function openAI() {
   const el = aiPanel();
   aiRenderLog();
   el.classList.add("open");
@@ -3055,20 +3042,17 @@ async function aiSend(text) {
     try { await saveStore(); } catch (e) { toast("Não consegui salvar a conversa: " + e); }
     return;
   }
-  const visaoSeg = await iaUsavel() ? aiVisionFollowIA(q) : null;
-  const vq = visaoSeg ? null : aiVisionFollow(q);
-  if (visaoSeg || vq) {
+  const vq = aiVisionFollow(q);
+  if (vq) {
     st.msgs.push({ who: "u", text: q, t: Date.now() });
-    const m = { who: "a", html: vq || "", t: Date.now() };
-    st.msgs.push(m);
-    if (visaoSeg) await iaResponder(m, q, null, st.ctx || {}, visaoSeg); else aiRenderLog();
+    st.msgs.push({ who: "a", html: vq, t: Date.now() });
+    aiRenderLog();
     try { await saveStore(); } catch (e) { toast("Não consegui salvar a conversa: " + e); }
     return;
   }
   st.msgs.push({ who: "u", text: q, t: Date.now() });
-  const antes = st.ctx || {};
   let res;
-  try { res = consulta(q, aiEngine(), antes); }
+  try { res = aiEngine().answer(q, st.ctx || {}); }
   catch (e) { console.error(e); res = { html: `<p>Tive um problema ao responder essa pergunta (${esc(e.message || e)}). Tente escrever de outro jeito.</p>`, ctx: st.ctx }; }
   if (res.need === "shrine") {
     aiRenderLog();
@@ -3089,91 +3073,9 @@ async function aiSend(text) {
   if (res.ctx && res.ctx.last && res.ctx.last.type === "build" && /data-ai-make/.test(res.html)) msg.build = { role: res.ctx.last.req.role, killer: (res.ctx.last.loadout && res.ctx.last.loadout.killer) || res.ctx.last.req.killer || null, perks: res.ctx.last.perks.slice(), lo: res.ctx.last.loadout || null };
   st.msgs.push(msg);
   if (st.msgs.length > 400) st.msgs.splice(0, st.msgs.length - 400);
-  if (await iaUsavel()) await iaResponder(msg, q, res, antes, null);
-  else aiRenderLog();
+  aiRenderLog();
   try { await saveStore(); } catch (e) { toast("Não consegui salvar a conversa: " + e); }
 }
-
-/* ───────────── IA de verdade (modelo dentro do EXE) ─────────────
-   O modelo lê a conversa e os dados oficiais que o programa separou para a pergunta (ia_viva.js) e escreve a resposta,
-   palavra por palavra. O motor de dados antigo só busca os fatos e calcula builds; quem responde é o modelo. */
-const IA = { estado: null, prox: 1, vivas: new Map(), ouvindo: false };
-async function iaEstadoAtual(forca) {
-  if (!invoke) return null;
-  if (!IA.estado || forca) try { IA.estado = await invoke("ia_estado"); } catch { IA.estado = null; }
-  return IA.estado;
-}
-async function iaUsavel() {
-  const e = await iaEstadoAtual();
-  return !!(e && e.motor && e.processador && e.cerebro && store.prefs.aiViva !== false);
-}
-function iaOuvir() {
-  if (IA.ouvindo || !tauri || !tauri.event) return;
-  IA.ouvindo = true;
-  tauri.event.listen("ia-texto", (ev) => {
-    const v = IA.vivas.get(ev.payload.id); if (!v) return;
-    v.texto += ev.payload.t;
-    const el = document.querySelector(`[data-viva="${ev.payload.id}"]`);
-    if (el && !v.oculto) { el.innerHTML = formata(v.texto) || "<p class=\"ai-mut\">...</p>"; const log = document.getElementById("ailog"); if (log && log.scrollHeight - log.scrollTop - log.clientHeight < 140) log.scrollTop = log.scrollHeight; }
-  });
-  tauri.event.listen("ia-fim", (ev) => { const v = IA.vivas.get(ev.payload.id); if (v) { IA.vivas.delete(ev.payload.id); v.fim(ev.payload); } });
-}
-function iaPedir(ms, semente, temperatura, oculto) {
-  const id = IA.prox++, v = { texto: "", oculto };
-  const p = new Promise((res) => { v.fim = (r) => res({ ...r, texto: v.texto }); });
-  IA.vivas.set(id, v);
-  invoke("ia_gerar", { pedido: { id, ...paraMotor(ms), max: 420, temperatura, semente } }).catch((e) => { IA.vivas.delete(id); v.fim({ id, erro: String(e) }); });
-  return { id, p };
-}
-/** Escreve a resposta da IA dentro de `msg` (na tela, enquanto é gerada). `res` = resultado do motor de dados. */
-async function iaResponder(msg, q, res, antes, visao, pre = "") {
-  iaOuvir();
-  const st = aiState(), A = aiEngine();
-  const hist = [];
-  for (let i = st.msgs.indexOf(msg) - 2; i >= 0 && hist.length < 6; i--) { const m = st.msgs[i]; if (m.who === "a" && m.texto) { const u = st.msgs[i - 1]; if (u && u.who === "u") hist.unshift({ role: "user", content: u.text || "" }, { role: "assistant", content: m.texto }); i--; } }
-  const lang = LANG.desc === "en" ? "en" : "pt";
-  const ms = mensagens(q, res || { html: "", ctx: antes }, A, { historico: hist, lang, antes, visao });
-  // o que vem junto da resposta: a build calculada (com "Criar perfil") e os dados oficiais que a IA leu
-  const last = res && res.ctx && res.ctx.last;
-  let extra = "";
-  if (msg.build && last && last.type === "build" && /Build de (?:killer|survivor) escolhida pelo programa/.test(ms[ms.length - 1].content)) {
-    const ps = msg.build.perks.map((n) => DBD.perks.find((p) => p.name === n)).filter(Boolean);
-    extra += `<div class="ai-viva-build">${ps.map((p) => `<span class="ai-tile" title="${esc(dn(p))}">${tile("perks", p, 3)}</span>`).join("")}</div><div class="ai-acts"><button class="ai-btn" data-ai-make="1">Criar perfil com esta build</button></div>`;
-  }
-  if (res && res.html && !res.fallback && limpo(res.html).length > 40) extra += `<details class="ai-dados"><summary>Dados oficiais que a IA consultou</summary>${res.html.replace(/<div class="ai-sugg">[\s\S]*?<\/div>/g, "")}</details>`;
-  const idTela = "w" + IA.prox;
-  msg.html = `${pre}<div class="ai-viva" data-viva="${IA.prox}"><p class="ai-mut">Pensando...</p></div>`;
-  msg.ia = true;
-  aiRenderLog();
-  const btn = document.querySelector("#aiform .ai-send");
-  if (btn) { btn.textContent = "Parar"; btn.dataset.parar = "1"; }
-  // gera e confere: inventou, ignorou o fato, faltou o número pedido ou ficou vaga -> refaz com o fato em destaque
-  const r = await responder((m, s, t, o) => iaPedir(m, s, t, o).p, ms, A, q), ruins = r.erro ? [] : r.av.ruins;
-  if (btn) { btn.textContent = "Enviar"; delete btn.dataset.parar; }
-  if (r.erro) {
-    // sem a IA (faltou memória, processador antigo...): mostra a resposta do motor de dados
-    msg.html = `${pre}<p class="ai-mut">A IA não conseguiu responder agora (${esc(r.erro)}). Mostrando os dados do jogo:</p>${res ? res.html : ""}`;
-    msg.ia = false;
-  } else {
-    msg.texto = r.texto.trim();
-    msg.html = `${pre}<div class="ai-viva">${formata(msg.texto)}${r.fim === 1 ? `<p class="ai-mut">(interrompida)</p>` : ""}</div>${ruins.length ? `<p class="ai-mut">Confira nos dados oficiais abaixo: ${esc(ruins.join(", "))} não estava no que eu li.</p>` : ""}${extra}`;
-  }
-  msg.t = Date.now();
-  void idTela;
-  aiRenderLog();
-}
-// pergunta sobre a imagem já enviada ("e a segunda?", "o que essas fazem?"): a IA responde olhando o que foi reconhecido
-function aiVisionFollowIA(q) {
-  const st = aiState(), v = st.vision;
-  if (!v || !v.dets || !v.dets.length) return null;
-  const t = q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const lastA = [...st.msgs].reverse().find((m) => m.who === "a");
-  const recente = lastA && /class="ai-vimg"|data-vis/.test(lastA.html || "");
-  const ref = /\b(print|prints|imagem|imagens|foto|screenshot|captura|que mandei|que enviei|essas|esses|dessas|desses|delas|deles|elas|primeira|segunda|terceira|quarta|de cima|de baixo|da esquerda|da direita|do meio)\b/.test(t);
-  if (!(ref && (recente || /\b(print|imagem|foto|screenshot)\b/.test(t)))) return null;
-  return iaVisao(v.dets);
-}
-const iaVisao = (dets) => dets.map((d) => ({ kind: d.kind, e: d.e || (DBD[d.kind] || []).find((x) => x.name === d.name), conf: d.conf })).filter((d) => d.e);
 async function aiReset() {
   const ok = await modal({ title: "Resetar a conversa", body: `<p class="dlg-text">Apaga todo o histórico de conversa com a IA. Os perfis de build não são afetados.</p>`, actions: [{ label: "Cancelar", cls: "ghost", value: () => false }, { label: "Resetar", cls: "primary", value: () => true }] });
   if (!ok) return;
@@ -3215,16 +3117,33 @@ async function aiFeedback(i, v) {
   try { await saveStore(); } catch (e) { toast("Não consegui salvar: " + e); }
   if (m.fb === -1) toast("Marcada como não útil. Ela entra nos casos de teste (Opções > Exportar).");
 }
+async function aiLocalRewrite(i) {
+  const m = aiState().msgs[i]; if (!m || !invoke) return;
+  const txt = aiPlain(m.html).slice(0, 3500);
+  const body = JSON.stringify({ messages: [{ role: "system", content: "Você reescreve respostas sobre o jogo Dead by Daylight em português do Brasil, em texto corrido, curto e natural. Use SOMENTE os fatos do texto recebido. Não invente perks, números, nomes nem conselhos novos. Se o texto tiver uma lista de perks, cite todas." }, { role: "user", content: txt }], temperature: 0.3, max_tokens: 700 });
+  toast("Escrevendo com a IA local...");
+  try {
+    await invoke("llm_start");
+    let out = null, err = null;
+    for (let k = 0; k < 40 && !out; k++) {
+      try { const r = JSON.parse(await invoke("llm_chat", { body })); out = r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content; }
+      catch (e) { err = e; await new Promise((res) => setTimeout(res, 1500)); }
+    }
+    if (!out) throw err || new Error("sem resposta");
+    m.html = m.html.replace(/<div class="ai-llm">[\s\S]*$/, "") + `<div class="ai-llm"><p class="ai-sec">Em texto corrido (IA local; pode errar, os cartões acima são os dados)</p>${out.split(/\n+/).map((x) => `<p>${esc(x)}</p>`).join("")}</div>`;
+    aiRenderLog(); await saveStore();
+  } catch (e) { toast("A IA local não respondeu: " + e); }
+}
 async function aiOptions() {
   const P = store.prefs;
-  const ia = await iaEstadoAtual(true);
+  let llm = { server: false, model: false, running: false };
+  if (invoke) try { llm = await invoke("llm_status"); } catch { /* sem a parte em Rust (navegador) */ }
   const bad = (store.aiFeedback || []).filter((x) => x.v === -1).length;
   const body = `<div id="aiopts">
     <label class="ai-opt"><input type="checkbox" data-o="aiBrief" ${P.aiBrief ? "checked" : ""}> <b>Respostas resumidas</b><span>Tira o texto oficial longo e as seções extras. Também dá para pedir "resumido" ou "detalhado" na pergunta.</span></label>
     <label class="ai-opt"><input type="checkbox" data-o="aiSemantic" ${P.aiSemantic ? "checked" : ""}> <b>Busca por significado</b><span>Quando eu não entender uma pergunta, comparo o significado dela com as que sei responder. Baixa o modelo multilingual-e5-small uma vez (cerca de 118 MB, precisa de internet só nessa hora) e guarda no computador.</span></label>
-    <label class="ai-opt"><input type="checkbox" data-o="aiViva" ${P.aiViva !== false ? "checked" : ""} ${ia && ia.cerebro && ia.processador ? "" : "disabled"}> <b>IA de conversa</b><span>Um modelo de linguagem pequeno que vem dentro do programa (llama.cpp) escreve cada resposta, lendo os dados oficiais do jogo. Roda no processador, com prioridade baixa, e sai da memória depois de 3 minutos sem uso. Desligada, as respostas vêm só do motor de dados. Situação: <b>${!ia ? "indisponível aqui" : !ia.processador ? "este processador não tem AVX2" : ia.cerebro ? (ia.ligada ? "carregada agora" : "pronta") : "falta baixar a versão completa"}</b>.</span></label>
-    <p class="dlg-text" id="llmmsg"></p>
-    <div class="ai-opt"><b>Licenças da IA</b><span>O motor é o llama.cpp (MIT). O modelo é o LFM2.5-350M da Liquid AI (LFM Open License v1.0), modificado por este programa: treinado para Dead by Daylight e com o vocabulário reduzido.</span><div class="ai-acts"><button class="btn sm" data-oa="lic-modelo">Licença do modelo</button><button class="btn sm" data-oa="lic-motor">Licença do llama.cpp</button></div></div>
+    <div class="ai-opt"><b>IA local de texto (opcional)</b><span>Reescreve uma resposta em texto corrido com um modelo pequeno rodando no seu PC (llama.cpp + Qwen2.5 1.5B, cerca de 1,1 GB, precisa de uns 2 GB de RAM livre; lenta em PC fraco). Ela só redige: os fatos continuam vindo do programa. Situação: <b>${llm.server && llm.model ? (llm.running ? "instalada e ligada" : "instalada") : "não instalada"}</b>.</span>
+      <div class="ai-acts">${llm.server && llm.model ? `<label><input type="checkbox" data-o="aiLlm" ${P.aiLlm ? "checked" : ""}> mostrar o botão "Texto corrido" nas respostas</label>${llm.running ? `<button class="btn sm" data-oa="llmstop">Desligar agora</button>` : ""}` : `<button class="btn sm primary" data-oa="llminstall">Baixar e instalar (1,1 GB)</button>`}</div><p class="dlg-text" id="llmmsg"></p></div>
     <div class="ai-opt"><b>Respostas marcadas como não úteis: ${bad}</b><span>Viram casos de teste da bateria automática da IA.</span><div class="ai-acts"><button class="btn sm" data-oa="export" ${bad ? "" : "disabled"}>Exportar casos</button></div></div>
     <div class="ai-opt"><b>Preferências que a IA lembra</b><span>Lado favorito, main, estilo e perks que você não quer (você diz na conversa, por exemplo "meu main é a Nurse").</span><div class="ai-acts"><button class="btn sm" data-oa="forget">Esquecer preferências</button></div></div>
   </div>`;
@@ -3242,10 +3161,14 @@ async function aiOptions() {
     box.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-oa]"); if (!b) return;
       const a = b.dataset.oa, msg = document.getElementById("llmmsg");
-      if (a === "lic-modelo" || a === "lic-motor") {
-        const txt = await (await fetch(a === "lic-modelo" ? "licencas/LFM-Open-License-1.0.txt" : "licencas/llama.cpp-MIT.txt")).text();
-        return modal({ title: a === "lic-modelo" ? "LFM Open License v1.0" : "llama.cpp (MIT)", w: 720, body: `<pre class="ai-lic">${esc(txt)}</pre>`, actions: [{ label: "Fechar", cls: "primary", def: true, value: () => null }] });
+      if (a === "llminstall") {
+        b.disabled = true;
+        const un = tauri && tauri.event ? await tauri.event.listen("llm-progress", (ev) => { const p = ev.payload || {}; if (msg) msg.textContent = p.stage === "pronto" ? "Pronto." : `Baixando ${p.stage}: ${Math.round((p.done || 0) / 1048576)} MB${p.total ? " de " + Math.round(p.total / 1048576) + " MB" : ""}`; }) : null;
+        try { await invoke("llm_install"); P.aiLlm = true; await saveStore(); if (msg) msg.textContent = "Instalada. Feche e abra as Opções para ver; o botão \"Texto corrido\" já aparece nas respostas."; aiRenderLog(); }
+        catch (err) { if (msg) msg.textContent = "Falhou: " + err; b.disabled = false; }
+        if (un) un();
       }
+      if (a === "llmstop") { try { await invoke("llm_stop"); if (msg) msg.textContent = "Desligada."; } catch (err) { if (msg) msg.textContent = String(err); } }
       if (a === "forget") { const st = aiState(); st.ctx = { ...(st.ctx || {}), prefs: {} }; await saveStore(); toast("Preferências esquecidas."); }
       if (a === "export") {
         const cases = (store.aiFeedback || []).filter((x) => x.v === -1).map((x) => ({ q: x.q, resposta: x.a, ok: "", no: "" }));
@@ -3320,10 +3243,7 @@ async function aiVisionRun(userMsg, waitText, run) {
   st.msgs.push(wait);
   aiRenderLog();
   const setWait = (t) => { const p = document.querySelector("[data-ai-wait]"); if (p) p.textContent = t; };
-  try {
-    const r = await run(setWait);
-    if (r && typeof r === "object") { wait.html = r.html; if (r.build) wait.build = r.build; if (r.viva) await iaResponder(wait, r.viva.q, null, st.ctx || {}, r.viva.visao, r.html); } else wait.html = r;
-  }
+  try { const r = await run(setWait); if (r && typeof r === "object") { wait.html = r.html; if (r.build) wait.build = r.build; } else wait.html = r; }
   catch (e) { console.error(e); wait.html = `<p>Não consegui analisar essa imagem (${esc(e.message || e)}). Tente outra imagem ou um print maior.</p>`; }
   wait.t = Date.now();
   if (st.msgs.length > 400) st.msgs.splice(0, st.msgs.length - 400);
@@ -3438,21 +3358,19 @@ async function aiImage(att, text = "", nth = 0) {
     }
     // pergunta junto com a imagem: a IA responde usando o que foi reconhecido
     aiState().vision = { dets: r.dets.map(visionEntry), t: Date.now(), id };
+    if (hint.ask && r.dets.length) {
+      const focus = pickByPos(r.dets, hint.pos);
+      h += `<p class="ai-sec">Sobre o que você perguntou</p>` + aiVisionAnswer((focus ? [focus] : r.dets).map(visionEntry), text);
+    }
     // criar perfil direto da imagem
-    let build = null;
     const pk = r.dets.filter((d) => d.kind === "perks" && d.conf !== "baixa");
     const role = pk.length && pk.every((d) => d.e.role === pk[0].e.role) ? pk[0].e.role : r.dets.some((d) => d.kind === "killers" || (d.kind === "addons" && d.e.role === "K")) ? "K" : r.dets.some((d) => d.kind === "items") ? "S" : null;
+    let build = null;
     if (role && (pk.length || r.dets.some((d) => d.kind === "items" || d.kind === "killers"))) {
       const kd = r.dets.find((d) => d.kind === "killers") || (kadd.length ? { e: DBD.killers.find((k) => k.name === kadd[0].e.killer) } : null);
       build = { role, killer: role === "K" && kd && kd.e ? kd.e.name : null, perks: pk.filter((d) => d.e.role === role).slice(0, 4).map((d) => d.e.name),
         lo: { item: (r.dets.find((d) => d.kind === "items") || {}).e?.name || null, addons: r.dets.filter((d) => d.kind === "addons" && (role === "K" ? d.e.role === "K" : d.e.role === "S")).slice(0, 2).map((d) => d.e.name), offering: (r.dets.find((d) => d.kind === "offerings") || {}).e?.name || null } };
       h += `<div class="ai-acts"><button class="ai-btn" data-ai-make="1">Criar perfil com o que está na imagem</button></div>`;
-    }
-    const viva = r.dets.length && await iaUsavel();
-    if (viva) return { html: h, build, viva: { q: text || (r.dets.length === 1 ? "que peça é essa e o que ela faz?" : "o que são essas peças?"), visao: iaVisao(r.dets.filter((d) => d.conf !== "baixa").length ? r.dets.filter((d) => d.conf !== "baixa") : r.dets) } };
-    if (hint.ask && r.dets.length) {
-      const focus = pickByPos(r.dets, hint.pos);
-      h += `<p class="ai-sec">Sobre o que você perguntou</p>` + aiVisionAnswer((focus ? [focus] : r.dets).map(visionEntry), text);
     }
     return { html: h, build };
   });

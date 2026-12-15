@@ -769,5 +769,5 @@ export function extendAI(api, C) {
     }
     return out2;
   }
-  return { ...api, answer, normalizeText, typoFix, entitiesIn, _route: route };
+  return { ...api, answer, normalizeText, typoFix, entitiesIn, _route: route, _core: C };
 }

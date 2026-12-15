@@ -1,0 +1,3 @@
+# C++ e Rust com a biblioteca padrão dentro do EXE: nenhuma DLL extra é necessária no computador de quem usa
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

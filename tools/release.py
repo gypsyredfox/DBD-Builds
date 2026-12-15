@@ -14,8 +14,15 @@ GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL, BUILD_DIR, PERSONAL_WORDS e, opcional, COPY_E
 
 Passos: versão no Cargo.toml e no tauri.conf.json -> copia o código para BUILD_DIR
 (o Tauri grava o caminho do projeto no EXE) -> cargo build --release lá, com
---remap-path-prefix -> procura PERSONAL_WORDS no EXE (para se achar) -> EXE e
-.sha256 em target/dist -> commit (os hooks conferem de novo), tag, push e release.
+--remap-path-prefix -> procura PERSONAL_WORDS no EXE (para se achar) -> cola o modelo
+da IA (data/llm/cerebro.gguf) no fim, gerando o EXE completo -> EXEs e .sha256 em
+target/dist -> commit (os hooks conferem de novo), tag, push e release.
+
+Arquivos da versão: DBD-Builds.exe (programa sem o modelo: é o que as atualizações baixam,
+e o programa cola nele o modelo que já tem), DBD-Builds-com-IA.exe (arquivo único completo,
+para quem baixa do zero) e DBD-Builds.exe.sha256 (uma linha por arquivo; a primeira é o
+programa, como os atualizadores antigos esperam).
+O motor da IA precisa estar compilado antes (motor/compilar.cmd -> data/llm/motor/lib).
 """
 import hashlib
 import json
@@ -28,10 +35,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_personal import load_env, scan, words  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent / "llm"))
+from colar import colar  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSET = "DBD-Builds.exe"
-SYNC_FILES = ["build.rs", "Cargo.toml", "Cargo.lock", "tauri.conf.json"]
+ASSET_IA = "DBD-Builds-com-IA.exe"
+CEREBRO = ROOT / "data" / "llm" / "cerebro.gguf"
+MOTOR = ROOT / "data" / "llm" / "motor" / "lib"
+SYNC_FILES = ["build.rs", "Cargo.toml", "Cargo.lock", "tauri.conf.json", ".cargo/config.toml"]
 SYNC_DIRS = ["src", "ui", "icons", "capabilities"]
 
 
@@ -104,15 +116,20 @@ def main():
     # tabela fixa de números das peças do código curto: acrescenta as peças novas (nunca reordena)
     run(["node", str(ROOT / "tools" / "gen_ids.mjs")])
 
+    if not (MOTOR / "motor.lib").exists() or not CEREBRO.exists():
+        sys.exit("falta o motor (motor\\compilar.cmd) ou o modelo (data/llm/cerebro.gguf) da IA")
+
     set_version(ver)
     build = Path(env_file["BUILD_DIR"])
     home = str(Path.home())
     # o rustc usa o último prefixo que casa: do mais geral para o mais específico
     flags = [f"--remap-path-prefix={home}=C:\\home", f"--remap-path-prefix={home}\\.cargo=C:\\cargo",
-             f"--remap-path-prefix={home}\\.rustup=C:\\rustup", f"--remap-path-prefix={build}=C:\\src"]
+             f"--remap-path-prefix={home}\\.rustup=C:\\rustup", f"--remap-path-prefix={build}=C:\\src",
+             "-C", "target-feature=+crt-static"]
     sync_build_dir(build)
     env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags))
     env.pop("CARGO_TARGET_DIR", None)
+    env["MOTOR_LIB"] = str(MOTOR)
     run(["cargo", "build", "--release"], cwd=build, env=env)
     exe = build / "target" / "release" / "dbd-builds.exe"
     data = exe.read_bytes()
@@ -120,15 +137,24 @@ def main():
         sys.exit("o EXE tem dado pessoal; nada foi publicado")
     print("EXE limpo:", len(data), "bytes")
 
+    if b"--ia-motor" not in data or b"DBDBIA01" not in data:
+        sys.exit("o EXE saiu sem o motor da IA (confira MOTOR_LIB)")
+
     dist = ROOT / "target" / "dist"
     dist.mkdir(parents=True, exist_ok=True)
     shutil.copy2(exe, dist / ASSET)
     sha = hashlib.sha256(data).hexdigest()
-    (dist / f"{ASSET}.sha256").write_text(f"{sha}  {ASSET}\n", encoding="ascii")
-    print("sha256", sha)
+    sha_ia = colar(dist / ASSET, CEREBRO, dist / ASSET_IA)
+    if scan((dist / ASSET_IA).read_bytes(), ws):
+        sys.exit("o EXE completo tem dado pessoal; nada foi publicado")
+    tam = (dist / ASSET_IA).stat().st_size
+    if tam >= 1_000_000_000:
+        sys.exit(f"o EXE completo passou de 1 GB ({tam} bytes)")
+    (dist / f"{ASSET}.sha256").write_text(f"{sha}  {ASSET}\n{sha_ia}  {ASSET_IA}\n", encoding="ascii")
+    print("sha256", sha, "| completo", sha_ia, f"{tam / 1e6:.1f} MB")
     if env_file.get("COPY_EXE_TO"):
         try:
-            shutil.copy2(exe, env_file["COPY_EXE_TO"])
+            shutil.copy2(dist / ASSET_IA, env_file["COPY_EXE_TO"])
             print("copiado para COPY_EXE_TO")
         except OSError as e:
             print("AVISO: não copiei para COPY_EXE_TO (programa aberto?):", e)
@@ -146,7 +172,7 @@ def main():
     try:
         run(["git", "push", "origin", "main"])
         run(["git", "push", "-f", "origin", f"v{ver}"])
-        run(["gh", "release", "create", f"v{ver}", str(dist / ASSET), str(dist / f"{ASSET}.sha256"),
+        run(["gh", "release", "create", f"v{ver}", str(dist / ASSET), str(dist / ASSET_IA), str(dist / f"{ASSET}.sha256"),
              "-R", f"{pub}/DBD-Builds", "--title", f"DBD Builds {ver}", "--notes", notes, "--latest"])
     finally:
         run(["gh", "auth", "switch", "-h", "github.com", "-u", env_file["GH_DEFAULT_ACCOUNT"]], check=False)
